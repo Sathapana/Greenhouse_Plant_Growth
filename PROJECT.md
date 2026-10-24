@@ -1,6 +1,6 @@
 # Multivariate Anomaly Detection for Greenhouse Micro-Climates
 
-> **Status:** framing — v0.1 (2026-10-24)
+> **Status:** framing — v0.2 (2026-10-24, revised after EDA step 1)
 > Companion documents: [`METHODOLOGY.md`](METHODOLOGY.md) (how) · [`PROGRESS.md`](PROGRESS.md) (where we are)
 
 ---
@@ -49,17 +49,23 @@ Given multivariate climate and actuator time series from greenhouse compartments
 | Item | Value | Source |
 |------|-------|--------|
 | Producer | Wageningen University & Research (WUR), Bleiswijk, NL | dataset record |
-| Setting | 6 high-tech glasshouse compartments, ~6 months of cherry tomato (cv. *Axiany*) | dataset record |
+| Setting | 6 glasshouse compartments of 96 m² (62.5 m² growing area), cherry tomato (cv. *Axiany*): 5 run by AI teams + 1 **Reference** run by Dutch commercial growers | ReadMe + EDA 01 |
+| Period | 2019-12-16 00:00 → 2020-05-30 00:00 (166 days), local time | EDA 01 |
+| Resolution | 5 min, regular grid, 47,809 time steps per compartment, no duplicates | EDA 01 |
 | Content | Outdoor and indoor climate, irrigation, actuator status, requested and realised set-points, resource consumption, harvest, crop parameters | dataset record |
-| Format | single archive `AutonomousGreenhouseChallenge_edition2.7z`, 8,418,715 bytes, MD5 `2a0c7f3332881caef54ca8f4dc60c9a3` | dataset record |
+| Format | archive `AutonomousGreenhouseChallenge_edition2.7z` (8,418,715 bytes, MD5 `2a0c7f3332881caef54ca8f4dc60c9a3`) → one folder per compartment (7 CSV each) + `Weather/Weather.csv` + `ReadMe.pdf`, `Economics.pdf` — 46 files, 99 MB | dataset record + EDA 01 |
 | Licence | CC0 | dataset record |
 | DOI | [10.4121/uuid:88d22c60-21b3-4ea8-90db-20249a5be2a7](https://doi.org/10.4121/uuid:88d22c60-21b3-4ea8-90db-20249a5be2a7) | — |
 | Record | <https://data.4tu.nl/articles/_/12764777/2> | — |
 
-> ⚠️ **Unverified until EDA step 1.** Expected (not yet confirmed) climate variables: air temperature,
-> relative humidity, CO₂ concentration, PAR (photosynthetically active radiation), lamp status,
-> vent opening, heating-pipe temperature, at a few-minute resolution. The real variable list,
-> units, resolution and time span are established in `notebooks/00_eda/01_data_inventory`.
+Full variable list, units and roles: [`data/DATA_DICTIONARY.md`](data/DATA_DICTIONARY.md)
+(verified in `notebooks/00_eda/01_data_inventory.ipynb`). Key facts:
+
+- **Measured climate state:** `Tair` (°C), `Rhair` (%), `CO2air` (ppm); heating-pipe temperatures `PipeLow`, `PipeGrow` (°C).
+- **Actuators:** HPS lamps `AssimLight`, vents `VentLee` / `Ventwind`, energy and blackout curtains `EnScr` / `BlackScr`, CO₂ dosing `co2_dos`, realised set-points `*_vip`.
+- **Computed, not measured:** `HumDef` (≈ f(Tair, Rhair)), `Tot_PAR`, `Tot_PAR_Lamps`.
+- **Outdoor weather:** temperature, humidity, solar radiation, PAR, wind, rain (5 min).
+- **There is no indoor light sensor and no airflow sensor.**
 
 **Why this edition:** small (8 MB), CC0, six compartments that act as a natural "fleet"
 (train on one, test on others), rich actuator context for regime conditioning.
@@ -71,14 +77,17 @@ Alternative if needed: 3rd edition (2022, lettuce, CC BY 4.0, with images).
 |-----|-------------|----------|
 | Glasshouse with ventilation, not a fully closed indoor farm | Outdoor weather drives the indoor climate | Outdoor weather is used as **conditioning context**, not as a monitored variable. |
 | Each compartment was run by a different team with its own control strategy | "Normal" is strategy-dependent | Models are fitted **per compartment**; cross-compartment transfer is a separate experiment. |
-| No anomaly labels, no disease or pest records | Detection quality cannot be measured directly | Synthetic injection + physics-based risk windows (see §6). |
+| No anomaly labels, no disease or pest records | Detection quality cannot be measured directly | Synthetic injection + physics-based risk windows + the few real sensor faults (see §6). |
+| Light and airflow are not measured indoors (only lamp status, computed PAR, vent openings) | Light/airflow cannot be monitored variables | Reformulated question: *is the measured climate state consistent with what lamps, vents, screens, heating and weather imply?* → monitored **X** = {`Tair`, `Rhair`, `CO2air`} (+ pipe temperatures, to decide in EDA step 5); everything else = context **C** (proposal D6). |
+| Derived columns (`HumDef` ≈ f(Tair, Rhair), r = 0.9975) | Near-singular Σ if included with their inputs | Excluded from X; used as a physics cross-check. |
+| Local time with a daylight-saving shift (29→30 March 2020) but no gap in the grid | Diurnal features and regimes misaligned by 1 h | Corrected in EDA step 2. |
 
 ### 4.3 Dataset *not* used
 
 `data/Greenhouse_Plant_Growth_Metrics.csv` (Advanced IoT Agriculture, Tikrit University) was
 profiled on 2026-10-24 and set aside: it contains plant morphology/physiology only (no climate
 variables, no timestamps), and its 30,000 rows are 18 base measurements (6 classes × 3 batches)
-replicated with independent Gaussian jitter (within-group CV ≈ 0.01–0.1 %, within-group
+replicated with independent Gaussian jitter (within-group CV < 1 % for most variables, up to 3.7 % for ADWR and 14 % for ADWV; within-group
 |corr| ≤ 0.016). Effective sample size n = 18 for p = 12 variables makes covariance estimation unusable.
 
 ## 5. Scope
@@ -90,12 +99,14 @@ white-box methods first, black-box methods only as benchmarks; calibration and a
 
 ## 6. Evaluation strategy (summary)
 
-Because there are no labels, evaluation rests on three pillars (details in `METHODOLOGY.md` §5):
+Because there are no labels, evaluation rests on four pillars (details in `METHODOLOGY.md` §2):
 
 1. **Calibration under the null** — on clean held-out data, does the alarm rate match the nominal rate?
 2. **Synthetic anomaly injection** into held-out data, with a fixed taxonomy (spike, correlation break,
    stuck sensor, drift, context mismatch) and fixed random seeds, so every method faces the same test.
 3. **Physics-based risk windows** (VPD, dew-point margin) as weak, exploratory labels (H4).
+4. **Real sensor faults** — physically impossible values found in EDA step 1 (e.g. Rhair ≤ 0 %, CO₂ < 300 ppm):
+   few, but genuine; kept (flagged, not deleted) as a small real test set.
 
 ## 7. Methods (overview)
 

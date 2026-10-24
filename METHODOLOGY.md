@@ -1,6 +1,6 @@
 # Methodology
 
-> **Status:** v0.1 (2026-10-24) — evaluation protocol **not yet frozen** (freezes at tag `protocol-v1`, end of EDA).
+> **Status:** v0.2 (2026-10-24) — evaluation protocol **not yet frozen** (freezes at tag `protocol-v1`, end of EDA).
 > Lives on `main` only. Framing: [`PROJECT.md`](PROJECT.md) · Log: [`PROGRESS.md`](PROGRESS.md)
 
 ---
@@ -34,8 +34,7 @@ main ──●── EDA ──●── shared pipeline ──●── tag pro
 5. A finished branch is merged back into `main` (pull request), so the final comparison runs on
    `main` with all detectors available. Branches are kept (not deleted) for history.
 
-**Assumption to confirm:** branches are merged back when finished (rule 5). The alternative — branches
-never merged, comparison done by collecting reports — is simpler but makes a single benchmark run impossible.
+Rule 5 decided 2026-10-24 (decision D5 in `PROGRESS.md`).
 
 ## 2. Shared contracts (defined on `main`, frozen at `protocol-v1`)
 
@@ -101,13 +100,17 @@ Notebooks in `notebooks/00_eda/`. Each step ends with a short written conclusion
 | Step | Notebook | Content | Output / decision |
 |------|----------|---------|-------------------|
 | 1 | `01_data_inventory` | Extract archive; list files, variables, units, resolution, time span per compartment | `data/DATA_DICTIONARY.md`; **gate:** revise `PROJECT.md` §4 |
-| 2 | `02_data_quality` | Missingness patterns, gaps, duplicated timestamps, clock changes (daylight saving), flat-lines, physically impossible values | cleaning rules → `src/greenhouse_ad/clean.py` |
+| 2 | `02_data_quality` | Daylight-saving correction (locate the 29→30 March 2020 shift); the 71-row logging outage; flat-lines; physically impossible values; `AssimLight` vs `Tot_PAR_Lamps` inconsistency; AICU CO₂ ≥ 2000 ppm; Tair > 35 °C episodes | cleaning rules → `src/greenhouse_ad/clean.py` |
 | 3 | `03_univariate` | Distributions per variable, per compartment, per regime | candidate univariate bands (baseline) |
 | 4 | `04_temporal` | Daily cycles, trends, autocorrelation (ACF), stationarity | gap-buffer length; resampling step |
 | 5 | `05_actuator_response` | Response of climate to lamps / vents / heating, with time lags (cross-correlation) | regime definition; context variables |
 | 6 | `06_multivariate` | Correlation and covariance per regime, condition number of Σ, PCA scree, multivariate normality (Mardia), Q–Q of D² vs χ²ₚ | how badly Mahalanobis assumptions fail — baseline for H2 |
 | 7 | `07_physics_features` | Derived VPD, dew point, absolute humidity; consistency with any provided humidity-deficit variable | feature set; risk-window definition (H4) |
 | 8 | `08_compartments` | Differences between compartments / control strategies | per-compartment vs pooled modelling decision |
+
+**Cleaning principle: flag, don't delete.** Values that look faulty are the anomalies this project wants to detect.
+Cleaning produces a boolean `qc_flag` column per variable; detectors are *fitted* on unflagged data, but flagged
+rows stay in the evaluation sets (they are the real-fault test set — `PROJECT.md` §6, pillar 4).
 
 End of phase 0 → freeze §2 → tag `protocol-v1` → create method branches.
 
