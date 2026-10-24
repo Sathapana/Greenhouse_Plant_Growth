@@ -55,12 +55,18 @@ class Detector(Protocol):
 
 `X` = monitored climate variables; `context` = conditioning variables (lamp state, day/night,
 outdoor weather, set-points) — used by conditional methods, ignored by the others.
+Relative humidity enters X as `logit(Rhair/100)` (bounded at 100 %, strongly left-skewed otherwise; D11, EDA step 3).
 
 ### 2.2 Data splits
 
-- Strictly **chronological** per compartment: train / validation / test (initial guess 60 / 20 / 20 %,
-  fixed after EDA), with a **gap buffer** between blocks at least as long as the autocorrelation
-  decay time measured in EDA (prevents temporal leakage).
+- **Blocked** per compartment (D10, EDA step 3): consecutive 7-day blocks assigned in the repeating pattern
+  train · train · train · validation · test (≈ 60 / 20 / 20 %), so every season and strategy appears in each set.
+  A **gap buffer** on both sides of every validation/test block, at least as long as the autocorrelation decay
+  time measured in EDA step 4, is dropped (prevents temporal leakage). Block length and buffer are fixed at `protocol-v1`.
+- Why not chronological: with the first 60 % as training, clean late-April–May data exceed training 99 % bands
+  2–27 % of the time (nominal 1 %) because of seasonal and strategy drift — a calibration failure H2 does not test.
+- **Robustness experiment:** a chronological split (train on the past, test on the following weeks) is still run,
+  separately, to report how each method degrades under drift.
 - Validation = clean data only, used to set thresholds.
 - Test = clean copy (for calibration) + injected copy (for detection).
 - Cross-compartment experiment: fit on compartment A, evaluate on compartment B.

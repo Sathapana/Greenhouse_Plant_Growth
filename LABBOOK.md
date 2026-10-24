@@ -15,6 +15,7 @@
 | [EXP-2026-10-24-001](#exp-2026-10-24-001) | 2026-10-24 | Suitability of the Tikrit "Advanced IoT Agriculture" dataset | completed | Hypothesis refuted → dataset rejected (D2) |
 | [EXP-2026-10-24-002](#exp-2026-10-24-002) | 2026-10-24 | EDA step 1 — inventory of the WUR Autonomous Greenhouse Challenge (2nd ed.) | completed | Data usable; 2 of 4 hypotheses refuted → framing revised (D6, D7) |
 | [EXP-2026-10-24-003](#exp-2026-10-24-003) | 2026-10-24 | EDA step 2 — data quality and cleaning rules | completed | Clock switch located; 3 of 5 step-1 rules flag real behaviour, not faults → `clean.py` (D8, D9) |
+| [EXP-2026-10-24-004](#exp-2026-10-24-004) | 2026-10-24 | EDA step 3 — univariate distributions and band calibration | completed | Seasonal drift breaks chronological-split calibration → blocked split proposed (D10); logit RH (D11) |
 
 ---
 
@@ -429,3 +430,132 @@ During the 30 January Tair dropout (16.6 → −1.0 °C) `PipeLow` rises 32 → 
 
 - `notebooks/00_eda/02_data_quality.ipynb`, `src/greenhouse_ad/clean.py`, `tests/test_clean.py`, `data/DATA_DICTIONARY.md` §7
 - Related: EXP-2026-10-24-002 (flags inherited from step 1)
+
+---
+
+<a id="exp-2026-10-24-004"></a>
+## EXP-2026-10-24-004 — EDA step 3: univariate distributions and band calibration
+
+```yaml
+date: 2026-10-24
+experiment_id: EXP-2026-10-24-004
+status: completed
+tags: [eda, univariate, calibration, data-splits, seasonality]
+```
+
+### Context
+
+Step 3 of `METHODOLOGY.md` §3: distributions of X = {Tair, Rhair, CO2air} per compartment and regime, and candidate
+bands for the univariate baseline (§4.1). Input: `clean.clean_climate` (UTC, D8), rows unflagged in all of X (D9).
+Regimes: lamps = `AssimLight > 0`, daylight = outdoor `Iglob > 10 W/m²`. Notebook: `notebooks/00_eda/03_univariate.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy (uv.lock) · matplotlib 3.11.2
+Code      : notebook only (no new package code); executed end-to-end with jupyter nbconvert, saved without outputs
+```
+
+### Objective
+
+**Goal:** Choose band type, transformation and regime conditioning for a univariate baseline, and check that bands fitted on
+training data are calibrated on held-out clean data.
+
+**Hypotheses:**
+- **H-i** Within a lamps × daylight regime, each variable is close to Gaussian.
+- **H-j** Regime-conditional bands are better calibrated than global bands.
+- **H-k** Bands fitted on the chronological training block (first 60 %) keep their nominal exceedance (1 %) on the clean validation and test blocks.
+
+### Operations
+
+1. Shape per compartment × variable × regime: mean, sd, skewness, excess kurtosis, % beyond mean ± 3 sd, Sarle bimodality coefficient.
+2. `logit(RH/100)` vs raw RH: skewness and kurtosis.
+3. Seasonal drift: daily medians; monthly medians per regime (Reference).
+4. Calibration: train 0.5/99.5 % quantile bands → exceedance on val/test, for the chronological 60/20/20 split and a blocked split
+   (7-day blocks train-train-train-val-test, 1-day buffer each side of val/test blocks; shares 58 / 20 / 17 / 5 %), for raw X and for
+   set-point-relative variables (`Tair − t_heat_vip`, `Tair − t_ventlee_vip`, `CO2air − co2_vip`).
+   ```python
+   lo, hi = np.nanquantile(x[train], [.005, .995])
+   exceed = 100 * np.mean((x[held] < lo) | (x[held] > hi))
+   ```
+5. Candidate bands under the blocked split, Bonferroni α/p (α = 1 %, p = 3): Gaussian, Gaussian + logit RH, quantile, and both per regime;
+   per-variable and joint ("any variable") exceedance on val + test.
+
+**Bug found and fixed during the run:** the first blocked-split implementation decided block roles from an array it was modifying,
+so buffered train days turned neighbouring train blocks into buffers (48 % train / 15 % buffer instead of 58 / 5 %).
+Block roles are now taken from a fixed pattern; all numbers below come from the corrected version.
+
+### Results
+
+**Shapes (unflagged rows).**
+
+| Variable | Within-regime shape | sd ratio within-regime / overall |
+|----------|---------------------|----------------------------------|
+| Tair | skew −1.1 … 1.2, mostly \|skew\| < 0.6 | 0.57 – 0.76 |
+| Rhair | skew −0.2 … −2.3, excess kurtosis up to 7.4; 1.5–3 % beyond 3 sd | 0.74 – 0.92 |
+| CO2air | skew −0.6 … 1.5; lamps on ⇒ +100–300 ppm (dosing) | 0.74 – 0.92 |
+
+`logit(RH)`: skew −1.1 … −2.2 → −0.1 … −1.0; excess kurtosis 0.6 … 6.4 → −0.5 … 1.4.
+
+**Regime shares.** Lamps on in ≈ 70–80 % of rows Dec–Feb, 15–46 % in April, 0–15 % in May.
+
+**Drift.** Reference lamps-on CO₂ ≈ 630 ppm (Dec–Feb) → ≈ 900 ppm (April); night Tair 14.3 °C (Dec) → 20.2 °C (May).
+All compartments: start-up phase until ≈ 30 December (daily median RH 62–77 % vs 85–90 % afterwards).
+
+**Calibration of training bands (nominal 1 %), median [max] over compartments.**
+
+| Feature | chron. val | chron. test | blocked val | blocked test |
+|---------|-----------|-------------|-------------|--------------|
+| Tair | 3.6 [16.2] | 12.2 [27.3] | 1.0 [4.2] | 0.0 [2.9] |
+| Rhair | 7.1 [13.0] | 7.8 [26.9] | 2.3 [4.3] | 0.1 [1.3] |
+| CO2air | 4.2 [43.1] | 13.7 [25.4] | 1.1 [4.7] | 1.3 [1.7] |
+| Tair − t_heat_vip | 1.2 [8.9] | 8.3 [19.3] | 1.8 [3.5] | 0.8 [1.4] |
+| Tair − t_ventlee_vip | 0.9 [7.4] | 2.8 [16.1] | 0.9 [6.6] | 0.7 [1.8] |
+| CO2air − co2_vip | 10.7 [18.8] | 4.3 [30.5] | 0.5 [1.8] | 0.5 [0.8] |
+
+**Candidate bands, blocked split, median over compartments** (nominal 0.33 % per variable, ≤ 1 % joint):
+
+| Band | Tair | Rhair | CO2air | any |
+|------|------|-------|--------|-----|
+| Gaussian | 0.05 | 1.15 | 0.56 | 1.86 |
+| **Gaussian + logit RH** | 0.05 | **0.28** | 0.56 | **1.32** (0.66 – 4.30) |
+| Quantile | 0.10 | 0.66 | 0.65 | 1.37 (1.28 – 3.75) |
+| Gaussian per regime | 0.68 | 0.39 | 0.51 | 2.32 |
+| Quantile per regime | 1.03 | 0.84 | 0.97 | 2.80 |
+
+### Interpretation
+
+- The dominant source of "abnormality" in clean held-out data is **seasonal and strategy drift**, not distribution shape.
+  A chronological split makes every method trained on winter look miscalibrated in May, which would confound H2
+  (it tests regimes and autocorrelation, not drift). A blocked split puts every season in train, val and test (decision **D10**, approved);
+  the realistic "past → future" setting stays as a separate robustness experiment.
+- Expressing climate relative to realised set-points removes part of the drift (strategy changes) but not all (weather, crop growth).
+  Set-points are better used as context in conditional / residual methods (branches 05–06) than as fixed offsets.
+- Regime conditioning helps *location* but not *calibration* of marginal bands: smaller per-regime samples and within-regime drift
+  outweigh the tighter spread. This does not settle regimes for the multivariate model (step 6).
+- Even with the blocked split the joint rate is ≈ 1.3–1.4 % instead of ≤ 1 %, and val and test weeks disagree strongly.
+  Autocorrelation makes a few weeks a small effective sample; step 4 must quantify it before exceedance rates are trusted.
+
+### Negative Results
+
+- **H-i partly refuted**: Tair is near-Gaussian within a regime; Rhair is not (bounded, left-skewed); CO₂ is skewed in several regimes.
+- **H-j refuted**: regime-conditional univariate bands are worse calibrated (joint 2.3–2.8 % vs 1.3–1.4 %).
+- **H-k refuted**: chronological-split bands exceed 2–27 % on the test block, 1 % nominal.
+- Bug in the first blocked-split implementation (see Operations) — caught by checking the split shares against the design.
+
+### Status & Summary
+
+- **Completed.** Takeaway: the protocol, not the method, was the first thing to break — seasonal drift invalidates calibration
+  under the planned chronological split. D10 (blocked split) and D11 (logit RH) approved 2026-10-24.
+- Next: EDA step 4 (temporal structure): autocorrelation decay → buffer length, effective sample size.
+
+### Next Steps
+
+1. ~~User decision on D10 and D11~~ → approved 2026-10-24; `METHODOLOGY.md` §2.1–2.2 updated. Implement the split in the shared pipeline.
+2. Step 4: ACF per variable and regime → buffer length; block-bootstrap confidence intervals for exceedance rates.
+3. Q13: decide whether the start-up phase (to ≈ 30 Dec) is excluded from fitting.
+
+### References
+
+- `notebooks/00_eda/03_univariate.ipynb`
+- Related: EXP-2026-10-24-003 (cleaning rules and QC flags used here)

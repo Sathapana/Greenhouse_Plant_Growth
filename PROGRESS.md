@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (2/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` |
+| Phase 0 — EDA (`main`) | 🔄 in progress (3/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) |
 | Shared pipeline + `protocol-v1` (`main`) | ⏳ not started | — | — |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -22,7 +22,7 @@
 
 - [x] 1 Data inventory → `data/DATA_DICTIONARY.md` (**gate**: revise `PROJECT.md` §4) — 2026-10-24
 - [x] 2 Data quality → cleaning rules (`clean.py`, `DATA_DICTIONARY.md` §7) — 2026-10-24
-- [ ] 3 Univariate distributions
+- [x] 3 Univariate distributions → candidate bands; blocked split (D10), logit RH (D11) — 2026-10-24
 - [ ] 4 Temporal structure → gap-buffer length, resampling step
 - [ ] 5 Actuator response → regime definition
 - [ ] 6 Multivariate structure → Mahalanobis assumption diagnostics
@@ -31,9 +31,10 @@
 
 ## Next actions
 
-1. Confirm or amend D6 (monitored vs context variables). D8–D9 approved 2026-10-24.
-2. EDA step 3 — univariate distributions, on `clean.clean_climate` output (unflagged rows), per compartment and lamp regime.
-3. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+1. D10 and D11 approved 2026-10-24 (`METHODOLOGY.md` §2.1–2.2 updated); implement the blocked split and `logit_rh` in the shared pipeline once step 4 fixes the buffer length.
+2. Confirm or amend D6 (monitored vs context variables).
+3. EDA step 4 — temporal structure: ACF decay → gap-buffer length (needed by D10), resampling step, effective sample size.
+4. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -48,6 +49,8 @@
 | D7 | 2026-10-24 | Cleaning flags faulty values instead of deleting them | They are real anomalies → real-fault test set | Drop them |
 | D8 | 2026-10-24 | All cleaned data indexed in **UTC** (`clean.to_utc`); local time derived only where control schedules matter | Logger clock changes CET→CEST inside an outage, not at the legal time; UTC is unambiguous and aligns with solar geometry | Keep naive local labels; shift only the post-switch part |
 | D9 | 2026-10-24 | QC reasons in three kinds — **hard fault** (`out_of_range`, `glitch`, `halo`), **censored** (`ceiling`), **suspect** (`co2_spike`). Fitting excludes all flagged rows; the real-fault test set uses hard faults only | Suspect spikes may be real dosing plumes; censored values are real but unknown | One boolean flag without reasons; generic spike detector (rejected: flags hundreds of real control transients) |
+| D10 | 2026-10-24 | Replace the chronological 60/20/20 split by a **blocked split**: 7-day blocks train-train-train-val-test repeated, buffers around val/test blocks (length from step 4); keep a chronological "train past → test future" run as a separate robustness experiment | Chronological split: clean test data (late Apr–May) exceed training 99 % bands 2–27 % of the time (nominal 1 %) because season and strategies drift; every method would look miscalibrated for a reason H2 does not test. Blocked: median 0.0–2.3 % | Chronological split (realistic deployment, but confounds H2); set-point-relative variables (only partly remove drift); periodic refitting (a method choice, not a protocol) |
+| D11 | 2026-10-24 | Monitor `logit(Rhair/100)` instead of `Rhair` | RH bounded at 100 % → skew −1.1 to −2.2; logit gives skew −0.1 to −1.0 and nominal tail rate for Gaussian bands (median 0.28 % vs 0.33 % nominal) | Raw RH with quantile bands; VPD / humidity deficit (derived, step 7) |
 
 ## Open questions (to be answered by EDA)
 
@@ -63,6 +66,7 @@
 - Q10 Fit "normal" on the Reference compartment (human-managed) or per compartment? (step 8)
 - Q11 Reference 2020-01-08: Tair ramps smoothly to 34.3 °C in January then drops 11 °C in 5 min, next to an RH glitch — measuring-box fault (e.g. aspiration fan) or real? Not flagged by the rules. (step 5)
 - Q12 One-sample CO₂ spikes (`co2_spike`, mostly AICU at night): dosing plume at the sensor or sampling fault? (step 5, against `co2_dos`)
+- Q13 Start-up phase (16–30 Dec, low RH 62–77 %, young crop): exclude from fitting "normal"? (step 4/8)
 
 ## Log
 
@@ -86,3 +90,9 @@
   lamp-PAR zeros = NaN-LED computation artefact (Q9); AICU 2000 ppm = sensor ceiling, Tair > 35 °C = strategy (Q8);
   sub-ambient CO₂ is crop uptake (step-1 `< 300 ppm` rule dropped); hard faults only in Reference: 6 events, 16 Dec – 31 Jan;
   no stuck climate sensors; pipe temperature 0 = circuit off. QC taxonomy (D9); D8 and D9 approved. Lab book: EXP-2026-10-24-003.
+
+- **EDA step 3 done** (`03_univariate.ipynb`): Tair near-symmetric within regime, RH left-skewed (bounded) → logit (D11 proposed),
+  CO₂ right-skewed with lamp/dosing effect; lamp regimes vanish after March; regime-conditional univariate bands are *worse*
+  calibrated than global ones. **Seasonal drift dominates**: chronological split → test exceedance 2–27 % vs 1 % nominal;
+  blocked split → near nominal → D10 proposed. Best candidate baseline: global Gaussian (logit RH) or quantile bands,
+  Bonferroni α/3 → joint false alarms ≈ 1.3–1.4 % (median) at 1 % nominal. Start-up phase until ≈ 30 Dec (Q13). D10 and D11 approved. Lab book: EXP-2026-10-24-004.
