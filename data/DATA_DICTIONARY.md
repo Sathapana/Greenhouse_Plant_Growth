@@ -31,7 +31,8 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 
 - Excel serial date, 5 decimals (≈ ±0.4 s) → rounded to the 5-min grid by `greenhouse_ad.io`.
 - Regular grid, no duplicates, no gaps in the index; identical in all files.
-- **Local time with daylight saving**: the radiation-weighted mean hour jumps ≈ +1 h between 2020-03-29 and 2020-03-30, without a gap in the grid. Exact switch point and correction → EDA step 2.
+- **Clock: CET (UTC+1) until the outage of 2020-03-30 06:30–07:45, CEST (UTC+2) after it** (solar-noon fit, EDA 02). The missing hour is hidden inside that 16-row outage; the NaN block of 2020-03-29 01:50–02:55 is a plain outage (data around it are still CET).
+- `greenhouse_ad.clean.to_utc` converts to a regular **UTC** grid: 2019-12-15 23:00 → 2020-05-29 22:00, 47,797 rows, index `time_utc`.
 
 ## 4. `GreenhouseClimate.csv`
 
@@ -43,8 +44,8 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 | `Rhair` | Relative humidity | % | raw | **X** |
 | `CO2air` | CO₂ concentration | ppm | raw | **X** |
 | `HumDef` | Humidity deficit | g/m³ | raw (process computer) | **chk** — ≈ f(Tair, Rhair): r = 0.9975, residual sd 0.22 g/m³ |
-| `PipeLow` | Rail-pipe temperature (lower heating circuit) | °C | raw | X or C — decide in step 5 |
-| `PipeGrow` | Crop-pipe temperature (growth circuit) | °C | raw | X or C — decide in step 5 |
+| `PipeLow` | Rail-pipe temperature (lower heating circuit) | °C | raw | X or C — decide in step 5 · **0 = circuit off** (27–82 % of rows) |
+| `PipeGrow` | Crop-pipe temperature (growth circuit) | °C | raw | X or C — decide in step 5 · **0 = circuit off** (33–96 % of rows) |
 
 ### 4.2 Actuators / status
 
@@ -61,13 +62,13 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 | Column | Description | Unit | Type | Role |
 |--------|-------------|------|------|------|
 | `Tot_PAR` | Total inside PAR (sun + HPS + LED) | µmol/(m²·s) | **processed** — from outdoor PAR × cover (0.5) × screens (0.75 / 0.02) + lamps | **C** |
-| `Tot_PAR_Lamps` | PAR from HPS + LED | µmol/(m²·s) | **processed** — HPS 100, LED channels at max | **C** · inconsistent with `AssimLight` in 828 Reference rows |
+| `Tot_PAR_Lamps` | PAR from HPS + LED | µmol/(m²·s) | **processed** — HPS 100, LED channels at max | **C** · = 0 with lamps on ⇔ all LED intensities NaN (computation artefact, 5 of 6 compartments) → `led_nan_artifact` |
 
 ### 4.4 Set-points
 
 - `*_sp` = requested set-points — **sparse** (event-logged; e.g. AICU 58–98 % NaN) → `—`.
 - `*_vip` = realised set-points — complete → **C**: `co2_vip`, `dx_vip`, `t_heat_vip`, `t_ventlee_vip`, `t_ventwind_vip`, `t_rail_min_vip`, `t_grow_min_vip`, `assim_vip`, `scr_enrg_vip`, `scr_blck_vip`, `window_pos_lee_vip`, `water_sup_intervals_vip_min`.
-- `int_{blue,red,farred,white}_vip` (LED intensity, 0–1000): NaN when HPS lamps are off (LEDs only usable with HPS on) → fill with 0 when `AssimLight = 0`.
+- `int_{blue,red,farred,white}_vip` (LED intensity, 0–1000): NaN when HPS lamps are off (LEDs only usable with HPS on) → filled with 0 when `AssimLight = 0` by `clean.clean_climate`.
 
 ### 4.5 Irrigation / drain
 
@@ -86,7 +87,7 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 | `RadSum` | Radiation sum | J/cm² |
 | `Windsp` | Wind speed | m/s |
 | `Winddir` | Wind direction | compass [0–128] |
-| `Rain` | Rain status | 1 = rain, 0 = dry |
+| `Rain` | Rain status | 1 = rain, 0 = dry (raw has float noise, e.g. 0.9999999; rounded by `clean.clean_weather`) |
 
 ## 6. Data-quality flags (step 1)
 
@@ -99,3 +100,27 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 | `CO2air ≥ 2000 ppm` | AICU | 14 | possible sensor ceiling or deliberate dosing — check |
 | `Tair > 35 °C` | Automatoes 334, Digilog 97, IUACAAS 92, TheAutomators 7 | — | strategy or fault — check against vents / weather |
 | `AssimLight = 100` & `Tot_PAR_Lamps ≈ 0` | Reference | 828 | status/computation inconsistency — check |
+
+## 7. Cleaning rules (step 2 — `src/greenhouse_ad/clean.py`)
+
+Step-1 flags resolved in `notebooks/00_eda/02_data_quality.ipynb`. Values are never changed; each monitored
+variable gets a reason (`qc_reasons`) and a boolean `qc_<var>` (`add_qc_flags`). Counts on the UTC grid.
+
+| Reason | Rule | Kind | Counts |
+|--------|------|------|--------|
+| `missing` | NaN in raw file | — | 59 rows, all compartments (25 Feb 40 · 29 Mar 14 · 30 Mar 4 · last row 1) |
+| `out_of_range` | Rhair ∉ (0, 100] · CO2air ≤ 0 (−499 = error code) · Tair ∉ [0, 50] | **hard fault** | Reference: Tair 1, Rhair 3, CO2air 2 |
+| `glitch` | \|x − centred 7-step median\| > 5 °C (Tair) / 25 % (Rhair) ≈ p99.99 of pooled \|5-min steps\| | **hard fault** | Reference: Tair 10, Rhair 2 |
+| `halo` | ±2 steps around any hard fault, on all of Tair/Rhair/CO2air | hard fault (context) | Reference: 32–41 per variable |
+| `ceiling` | CO2air ≥ 2000 ppm (sensor maximum) | censored | AICU 14 |
+| `co2_spike` | one-sample CO2 excursion > 500 ppm from centred median | suspect | AICU 61, Automatoes 6, IUACAAS 4 |
+| `led_nan_artifact` | `Tot_PAR_Lamps` < 1 while lamps on and all LEDs NaN | derived-variable artefact | Ref 828, AICU 772, Automatoes 605, Digilog 788, IUACAAS 450 |
+
+**Not flagged** (step-1 candidates that turned out to be real behaviour):
+- `CO2air < 300 ppm` above 0 — crop uptake with closed vents and no dosing (Digilog May, ≥ 257 ppm; Reference 1 Feb ≈ 290 ppm).
+- `Tair > 35 °C` — May strategy under strong sun with a ≈ 35 °C vent set-point; no abnormal steps.
+- Large monotone Tair steps — e.g. Reference drops ≈ 10 °C every evening at 18:05 (scheduled), vent openings.
+
+**Real-fault events (Reference only):** 6 events, 43 rows incl. halo, 2019-12-16 → 2020-01-31 (UTC):
+12-16 14:10 (Rhair), 01-08 10:25 (Rhair), 01-28 19:35 (Tair oscillation), 01-30 19:05 (Tair dropout to −1 °C; heating pipe reacts 32 → 67 °C),
+01-30 23:40 (Tair), 01-31 10:30 (Rhair + CO2air −499).

@@ -33,15 +33,15 @@ No linter or formatter is configured.
 - `data/raw/` holds the extracted archive (one folder per compartment + `Weather/`), git-ignored and **read-only** —
   never modify it. `data/interim/` and `data/processed/` are regenerated outputs (parquet). Everything under `data/`
   is ignored except `.gitkeep` files and `DATA_DICTIONARY.md`.
-- Always load through `greenhouse_ad.io` (`load_climate`, `load_weather`, `load_all_climate`). Raw time columns are
-  Excel serial dates with 5 decimals; the loader rounds them to the 5-min grid. Timestamps are **naive local time
-  with a DST shift around 2020-03-29/30 but no gap in the grid** — correction is planned for EDA step 2.
+- `greenhouse_ad.io` reads raw files (Excel serial dates rounded to the 5-min grid; **naive local labels**).
+  For analysis use `greenhouse_ad.clean` (`clean_climate`, `clean_weather`): converts to a regular **UTC** grid
+  (the logger switches CET→CEST inside the 2020-03-30 06:30–07:45 outage, not at the legal time) and adds
+  `qc_<var>` flags with reasons from `qc_reasons`. Rule definitions and counts: `data/DATA_DICTIONARY.md` §7.
 - Compartments: `Reference` (human growers) + 5 AI teams; see `io.COMPARTMENTS`.
 
 ## Architecture & workflow rules
 
-- `src/greenhouse_ad/` is the shared pipeline (currently `io.py`; planned `clean.py`, features, splits, injection,
-  metrics). `src/greenhouse_ad/detectors/` gets one module per method.
+- `src/greenhouse_ad/` is the shared pipeline (`io.py`, `clean.py`; planned features, splits, injection, metrics). `src/greenhouse_ad/detectors/` gets one module per method.
 - Every detector implements the `Detector` protocol in `METHODOLOGY.md` §2.1: `fit`, `score` (higher = more
   anomalous, same index as X), `threshold(alpha)`, and a mandatory `explain` (per-variable contributions).
   `X` = monitored climate variables, `context` = conditioning variables.

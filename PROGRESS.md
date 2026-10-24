@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (1/8) | — | Step 1 done: `data/DATA_DICTIONARY.md` |
+| Phase 0 — EDA (`main`) | 🔄 in progress (2/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` |
 | Shared pipeline + `protocol-v1` (`main`) | ⏳ not started | — | — |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -21,7 +21,7 @@
 ### EDA checklist (`METHODOLOGY.md` §3)
 
 - [x] 1 Data inventory → `data/DATA_DICTIONARY.md` (**gate**: revise `PROJECT.md` §4) — 2026-10-24
-- [ ] 2 Data quality → cleaning rules
+- [x] 2 Data quality → cleaning rules (`clean.py`, `DATA_DICTIONARY.md` §7) — 2026-10-24
 - [ ] 3 Univariate distributions
 - [ ] 4 Temporal structure → gap-buffer length, resampling step
 - [ ] 5 Actuator response → regime definition
@@ -31,10 +31,9 @@
 
 ## Next actions
 
-1. ~~Create the Python environment~~ → done with `uv sync` (Python 3.12, `uv.lock`); `uv run pytest` passes.
-2. Run `notebooks/00_eda/01_data_inventory.ipynb` to reproduce the step-1 tables.
-3. Confirm or amend D6 (monitored vs context variables).
-4. EDA step 2 — data quality (daylight-saving correction first).
+1. Confirm or amend D6 (monitored vs context variables). D8–D9 approved 2026-10-24.
+2. EDA step 3 — univariate distributions, on `clean.clean_climate` output (unflagged rows), per compartment and lamp regime.
+3. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -47,6 +46,8 @@
 | D5 | 2026-10-24 | Finished method branches are merged back into `main` | Single final benchmark run on `main` with all detectors | Keep branches separate, compare reports |
 | D6 | 2026-10-24 | *Proposed:* monitored X = {Tair, Rhair, CO2air} (+ PipeLow/PipeGrow pending step 5); actuators, computed light, `*_vip`, weather = context C; `HumDef` = cross-check only | No indoor light/airflow sensor; HumDef ≈ f(Tair, Rhair); actuators are bounded/discrete (non-Gaussian) | Put actuators and Tot_PAR into X too (simpler, but mixes controls with states) |
 | D7 | 2026-10-24 | Cleaning flags faulty values instead of deleting them | They are real anomalies → real-fault test set | Drop them |
+| D8 | 2026-10-24 | All cleaned data indexed in **UTC** (`clean.to_utc`); local time derived only where control schedules matter | Logger clock changes CET→CEST inside an outage, not at the legal time; UTC is unambiguous and aligns with solar geometry | Keep naive local labels; shift only the post-switch part |
+| D9 | 2026-10-24 | QC reasons in three kinds — **hard fault** (`out_of_range`, `glitch`, `halo`), **censored** (`ceiling`), **suspect** (`co2_spike`). Fitting excludes all flagged rows; the real-fault test set uses hard faults only | Suspect spikes may be real dosing plumes; censored values are real but unknown | One boolean flag without reasons; generic spike detector (rejected: flags hundreds of real control transients) |
 
 ## Open questions (to be answered by EDA)
 
@@ -57,9 +58,11 @@
 - Q5 Per-compartment or pooled "normal" model? (step 8)
 - ~~Q6 Branches merged back into `main` when finished?~~ → yes (D5)
 - Q7 Heating-pipe temperatures: monitored (X) or context (C)? (step 5)
-- Q8 AICU CO₂ ≥ 2000 ppm: sensor ceiling or deliberate dosing? Tair > 35 °C episodes: strategy or fault? (step 2)
-- Q9 Why do 828 Reference rows have lamps on but zero computed lamp PAR? (step 2)
+- ~~Q8 AICU CO₂ ≥ 2000 ppm: sensor ceiling or deliberate dosing? Tair > 35 °C episodes: strategy or fault?~~ → ceiling (censored); strategy (EDA 02, `DATA_DICTIONARY.md` §7)
+- ~~Q9 Why do 828 Reference rows have lamps on but zero computed lamp PAR?~~ → LED intensities NaN ⇒ computed PAR 0; artefact in 5 of 6 compartments (EDA 02)
 - Q10 Fit "normal" on the Reference compartment (human-managed) or per compartment? (step 8)
+- Q11 Reference 2020-01-08: Tair ramps smoothly to 34.3 °C in January then drops 11 °C in 5 min, next to an RH glitch — measuring-box fault (e.g. aspiration fan) or real? Not flagged by the rules. (step 5)
+- Q12 One-sample CO₂ spikes (`co2_spike`, mostly AICU at night): dosing plume at the sensor or sampling fault? (step 5, against `co2_dos`)
 
 ## Log
 
@@ -77,3 +80,9 @@
 - Decisions D5 (merge back), D6 (X/C split — proposed), D7 (flag, don't delete).
 - Findings recorded in `LABBOOK.md`: EXP-2026-10-24-001 (Tikrit dataset audit), EXP-2026-10-24-002 (EDA step 1).
 - Environment set up with `uv` (deps moved from `requirements.txt` into `pyproject.toml`; `uv.lock`, `.python-version` = 3.12); tests pass.
+
+- **EDA step 2 done** (`02_data_quality.ipynb`, `src/greenhouse_ad/clean.py` + `tests/test_clean.py`, `DATA_DICTIONARY.md` §7):
+  clock is CET until the 30 March 06:30–07:45 outage and CEST after it → UTC grid of 47,797 rows (D8);
+  lamp-PAR zeros = NaN-LED computation artefact (Q9); AICU 2000 ppm = sensor ceiling, Tair > 35 °C = strategy (Q8);
+  sub-ambient CO₂ is crop uptake (step-1 `< 300 ppm` rule dropped); hard faults only in Reference: 6 events, 16 Dec – 31 Jan;
+  no stuck climate sensors; pipe temperature 0 = circuit off. QC taxonomy (D9); D8 and D9 approved. Lab book: EXP-2026-10-24-003.

@@ -14,6 +14,7 @@
 |----|------|-------|--------|---------|
 | [EXP-2026-10-24-001](#exp-2026-10-24-001) | 2026-10-24 | Suitability of the Tikrit "Advanced IoT Agriculture" dataset | completed | Hypothesis refuted → dataset rejected (D2) |
 | [EXP-2026-10-24-002](#exp-2026-10-24-002) | 2026-10-24 | EDA step 1 — inventory of the WUR Autonomous Greenhouse Challenge (2nd ed.) | completed | Data usable; 2 of 4 hypotheses refuted → framing revised (D6, D7) |
+| [EXP-2026-10-24-003](#exp-2026-10-24-003) | 2026-10-24 | EDA step 2 — data quality and cleaning rules | completed | Clock switch located; 3 of 5 step-1 rules flag real behaviour, not faults → `clean.py` (D8, D9) |
 
 ---
 
@@ -296,3 +297,135 @@ Resources 166 daily rows; LabAnalysis 10 rows; TomQuality 8 rows whose time colu
 - `data/raw/ReadMe.pdf` — parameter descriptions and units
 - `notebooks/00_eda/01_data_inventory.ipynb`, `data/DATA_DICTIONARY.md`
 - Related: EXP-2026-10-24-001 (why this dataset replaced the Tikrit data)
+
+---
+
+<a id="exp-2026-10-24-003"></a>
+## EXP-2026-10-24-003 — EDA step 2: data quality and cleaning rules
+
+```yaml
+date: 2026-10-24
+experiment_id: EXP-2026-10-24-003
+status: completed
+tags: [eda, data-quality, daylight-saving, sensor-faults, cleaning]
+```
+
+### Context
+
+EXP-2026-10-24-002 left seven open flags (`DATA_DICTIONARY.md` §6): a daylight-saving shift inside a gap-free grid,
+a 71-row outage, lamp status vs lamp PAR (Q9), AICU CO₂ = 2000 ppm and Tair > 35 °C (Q8), and impossible values.
+Step 2 of `METHODOLOGY.md` §3 turns them into cleaning rules, under D7 (flag, don't delete).
+Notebook: `notebooks/00_eda/02_data_quality.ipynb`. Output: `src/greenhouse_ad/clean.py`, `tests/test_clean.py`, `DATA_DICTIONARY.md` §7.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv (uv 0.11.8)
+Python    : 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · matplotlib 3.11.2
+Code      : src/greenhouse_ad/clean.py; notebook executed end-to-end with jupyter nbconvert (saved without outputs)
+```
+
+### Objective
+
+**Goal:** Decide, for each step-1 flag, whether it is a fault, a censored value, an artefact or real behaviour, and encode the decision.
+
+**Hypotheses:**
+- **H-e** The clock changes at the legal time (2020-03-29 02:00), and the 29 March NaN block is the non-existent hour.
+- **H-f** All step-1 impossibility rules (`Tair < 5`, `Tair > 35`, `Rhair ≤ 0`, `CO2air < 300`, `CO2air ≥ 2000`) mark sensor faults.
+- **H-g** Faults are isolated single-variable values, so range checks are sufficient to flag them.
+- **H-h** At least one climate sensor is stuck (long constant runs).
+
+### Operations
+
+1. **Outages** — runs of all-NaN rows in Weather and each compartment.
+2. **Clock** — per day, midpoint of first/last `Iglob > 10 W/m²` minus solar noon in UTC (lon 4.53° E, equation-of-time approximation):
+   ```python
+   mid = (h(up.min()) + h(up.max())) / 2
+   offset = mid - (12 - LON / 15 - eot / 60)
+   ```
+   then the largest night-time 5-min steps of `Tout`, `Rhout`, `AbsHumOut` between 29 Mar 19:00 and 30 Mar 06:25 (scaled by the night p99).
+   A first attempt maximising the correlation between `Iglob` and sin(solar elevation) over offsets was too cloud-sensitive (daily optima 0–3 h) and was dropped.
+3. **Lamps** — crosstab of lamps on × `Tot_PAR_Lamps < 1` × all LED intensities NaN, and position of these runs in the lamp cycle.
+4. **CO₂** — value counts at the top of AICU's range vs set-point `co2_vip`; context (vents, dosing, radiation) of `CO2air < 350`.
+5. **Tair > 35 °C** — episodes with radiation, lamps, vent set-point and step size.
+6. **Glitches** — pooled quantiles of |5-min steps|; inspection of every step > 5 °C / 25 %; spike-and-return rule
+   ```python
+   med = x.rolling(7, center=True, min_periods=4).median()
+   glitch = (x - med).abs() > limit          # Tair 5 °C, Rhair 25 %
+   ```
+   A generic Hampel filter (8 × rolling MAD) was tried first and dropped: 95–875 flags per variable and compartment, mostly real control transients.
+7. **Stuck sensors** — longest run of identical consecutive values; fraction of exact zeros in pipe temperatures.
+8. **Rules applied** (`clean.qc_reasons`) and real-fault events extracted.
+
+### Results
+
+**Outages.** 71 shared NaN rows = 40 on 25 Feb (6 bursts) + 14 on 29 Mar 01:50–02:55 + 16 on 30 Mar 06:30–07:45 + 1 final row.
+
+**Clock.**
+
+| Period | Midpoint − solar noon (UTC), h |
+|--------|-------------------------------|
+| weekly medians Dec → 29 Mar | 0.91 – 1.09 |
+| 26 · 27 · 28 · **29** Mar | 0.99 · 1.04 · 1.05 · **1.01** |
+| **30** · 31 Mar · 1 Apr | **2.10** · 2.02 · 1.99 |
+| weekly medians Apr → May | 2.01 – 2.07 |
+| after `to_utc`, monthly medians | −0.04 … 0.03 |
+
+Largest night-time step 29→30 March: 1.25 × night p99 → no hidden jump.
+
+**Lamps.** Lamps on & `Tot_PAR_Lamps ≈ 0` ⇔ lamps on & all LEDs NaN, exactly, in Reference (828), AICU (772), Automatoes (605), Digilog (788), IUACAAS (450).
+82–96 % of these runs end at a lamps-off transition. TheAutomators: 1,061 lamps-on/LED-NaN rows, all with non-zero PAR.
+
+**CO₂.** AICU: 2000 ppm appears 14 times; the five values below it appear once each (1890–1974); `co2_vip` ≤ 1000. 7 March: 45-min plateau with dosing at maximum and vents at 1 %.
+Digilog `CO2air < 350`: 714 rows, all in May, mean vent 5.6 %, no dosing, mean `Iglob` 575 W/m², minimum 257 ppm.
+
+**Tair > 35 °C.** Automatoes 334 rows / 59 episodes, Digilog 97 / 60, IUACAAS 92 / 45, TheAutomators 7 / 1 — all in May; mean `Iglob` 333–804 W/m²;
+lamps off; vent set-point 34.4–35.9 °C; max |ΔTair| within ±0.5 °C of the compartment's p99.9.
+
+**Steps and glitches.** Pooled p99.99 of |5-min step|: Tair 5.07 °C, Rhair 18.6 %, CO2air 728 ppm.
+Steps > 5 °C outside Reference glitches are monotone (Reference 18:05 evening drops of ≈ 10 °C on most days; vent openings).
+Spike-and-return flags with 5 °C / 25 %: Reference Tair 11, Rhair 5; **0 in the other five compartments**.
+With a 20 % RH limit, one AICU row (2020-05-20 13:00 UTC) was flagged; inspection showed a coherent vent-closing response (RH and CO₂ rising together), so the limit was raised to 25 %.
+
+**Stuck sensors.** Longest identical run: Tair ≤ 20, Rhair ≤ 19, CO2air ≤ 9 steps. Pipes: exactly 0 °C in 27–96 % of rows.
+
+**Rules applied (UTC grid, 47,797 rows).** See `DATA_DICTIONARY.md` §7. Hard faults only in Reference: 6 events, 43 rows incl. halo, 16 Dec → 31 Jan.
+During the 30 January Tair dropout (16.6 → −1.0 °C) `PipeLow` rises 32 → 67 °C with `t_rail_min_vip` = 0: the controller heated on a false reading.
+
+### Interpretation
+
+- The logger clock was changed (by hand or by a restart) on Monday 30 March around 06:30 CET, during an outage, not at the legal time.
+  The 29 March NaN block matches the non-existent local hour, so the export grid was probably built in local time and left those labels empty.
+  UTC is the only unambiguous index (decision **D8**, approved).
+- Three of five step-1 rules flag **real behaviour**: crop CO₂ uptake, a hot-climate strategy and a sensor ceiling.
+  Treating them as faults would have taught the detectors that legitimate strategies are anomalies.
+- Real faults are **events on the measuring box**, not isolated values: neighbouring values within the physical range are also wrong,
+  several variables fail together, and the controller propagates the fault into actuators. This is the correlation-breaking
+  anomaly of H1 — and it is why the halo exists.
+- Separating hard / censored / suspect (decision **D9**, approved) keeps the real-fault test set honest: only events whose fault status is certain count as labels.
+
+### Negative Results
+
+- **H-e refuted**: the clock change is at 30 March 06:30–07:45, not at the legal time.
+- **H-f refuted** for 3 of 5 rules: `Tair > 35` (strategy), `CO2air < 300` above 0 (crop uptake), `CO2air ≥ 2000` (censored, not wrong).
+- **H-g refuted**: faults span 1–4 steps and several variables; range checks catch only the tip.
+- **H-h refuted**: no stuck climate sensor.
+- Two approaches failed and were abandoned: correlation-based clock fit (cloud noise) and a generic Hampel spike filter (flags control transients).
+
+### Status & Summary
+
+- **Completed.** Takeaway: most "impossible" values were real; the true faults are rare, short, multivariate events, all in Reference.
+- `clean.py` is the shared cleaning layer: UTC conversion, LED fill, rain rounding, per-variable QC reasons.
+- Next: EDA step 3 (univariate distributions on unflagged rows).
+
+### Next Steps
+
+1. ~~Confirm D8 (UTC index) and D9 (QC taxonomy)~~ → approved 2026-10-24.
+2. Q11 — Reference 2020-01-08 Tair ramp to 34.3 °C: check against vents, screens and weather in step 5.
+3. Q12 — test whether `co2_spike` rows follow `co2_dos` pulses (step 5).
+4. Pipe temperature 0 = off: encode as on/off + temperature when pipes are assigned to X or C (Q7).
+
+### References
+
+- `notebooks/00_eda/02_data_quality.ipynb`, `src/greenhouse_ad/clean.py`, `tests/test_clean.py`, `data/DATA_DICTIONARY.md` §7
+- Related: EXP-2026-10-24-002 (flags inherited from step 1)
