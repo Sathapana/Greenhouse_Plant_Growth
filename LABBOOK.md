@@ -16,6 +16,7 @@
 | [EXP-2026-10-24-002](#exp-2026-10-24-002) | 2026-10-24 | EDA step 1 — inventory of the WUR Autonomous Greenhouse Challenge (2nd ed.) | completed | Data usable; 2 of 4 hypotheses refuted → framing revised (D6, D7) |
 | [EXP-2026-10-24-003](#exp-2026-10-24-003) | 2026-10-24 | EDA step 2 — data quality and cleaning rules | completed | Clock switch located; 3 of 5 step-1 rules flag real behaviour, not faults → `clean.py` (D8, D9) |
 | [EXP-2026-10-24-004](#exp-2026-10-24-004) | 2026-10-24 | EDA step 3 — univariate distributions and band calibration | completed | Seasonal drift breaks chronological-split calibration → blocked split proposed (D10); logit RH (D11) |
+| [EXP-2026-10-24-005](#exp-2026-10-24-005) | 2026-10-24 | EDA step 4 — temporal structure, buffer and resampling | completed | Anomaly memory ≈ 3–4 h; 1-day buffer, keep 5 min; rate metrics need block-bootstrap CIs (D12) |
 
 ---
 
@@ -559,3 +560,119 @@ All compartments: start-up phase until ≈ 30 December (daily median RH 62–77 
 
 - `notebooks/00_eda/03_univariate.ipynb`
 - Related: EXP-2026-10-24-003 (cleaning rules and QC flags used here)
+
+---
+
+<a id="exp-2026-10-24-005"></a>
+## EXP-2026-10-24-005 — EDA step 4: temporal structure, buffer length and resampling step
+
+```yaml
+date: 2026-10-24
+experiment_id: EXP-2026-10-24-005
+status: completed
+tags: [eda, autocorrelation, data-splits, effective-sample-size, resampling]
+```
+
+### Context
+
+D10 (blocked split) needs a buffer length; the resampling step is open (Q4); and EXP-2026-10-24-004 left a question:
+are the step-3 false-alarm rates (1.3–1.4 % at 1 % nominal) significantly off, given autocorrelation?
+Notebook: `notebooks/00_eda/04_temporal.ipynb`. X = {Tair, logit RH, CO2air} (D11), flagged values interpolated for ACF only.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · statsmodels (uv.lock)
+Code      : notebook only; executed end-to-end with jupyter nbconvert, saved without outputs
+```
+
+### Objective
+
+**Goal:** Fix buffer length and sampling step from measured time dependence, and attach honest uncertainty to rate metrics.
+
+**Hypotheses:**
+- **H-l** After removing the slow level and the daily profile, the anomaly decorrelates (ρ < 0.1) within 1 day.
+- **H-m** A longer buffer measurably changes held-out exceedance (i.e. there is day-scale leakage).
+- **H-n** The 5-min series is oversampled: 15-min or 30-min means keep the information needed for detection.
+- **H-o** With ≈ 17,500 held-out rows per compartment, rate estimates are precise to ≈ ±0.2 pp.
+
+### Operations
+
+1. Decomposition x = slow (centred 24-h mean) + diurnal (weekly mean daily profile) + anomaly; variance shares.
+2. ACF of raw series (3 days), of the anomaly (decorrelation lags, integral time scale τ = 1 + 2 Σ ρₖ up to the first zero), of daily means.
+3. ADF and KPSS on daily means and hourly anomalies.
+4. Step-3 baseline (global Gaussian bands, logit RH, Bonferroni α/3, α = 1 %) on the blocked split with 1-day buffer:
+   ACF of the alarm indicator → n_eff = n / τ; 95 % intervals by bootstrap over days and over weekly blocks (B = 2000, seed 0).
+5. Buffer 0, 1, 2, 3 days → held-out exceedance; with no buffer, exceedance by distance (days) to the nearest training day.
+6. Reference real faults (step 2) at 5/15/30/60-min means: median deviation from the centred 7-bin median at fault bins,
+   relative to the 99.9th percentile of the same statistic elsewhere.
+   A first version scaled by a robust sd (MAD) failed for Tair: at 0.1 °C resolution the median deviation is 0 → infinite ratios.
+
+### Results
+
+**Variance shares (18 series).** Daily profile 36–87 %, slow level 10–47 %, anomaly 3–33 % (CO₂ highest);
+fluctuations < 15 min = 1–13 % of the anomaly.
+
+**Anomaly memory.** Lag-1 ρ 0.79–0.97; ρ < 1/e after 35–140 min; ρ < 0.1 after 155–245 min; τ = 20–46 steps; ρ(24 h) −0.09 … 0.11.
+
+**Daily means.** ρ₁ 0.77–0.93, ρ₂ 0.61–0.88, ρ₇ 0.09–0.69, ρ₁₄ −0.18 … 0.51.
+
+**Stationarity.** Hourly anomaly: ADF p < 0.001 and KPSS not rejected in all 12 series tested. Daily means: KPSS rejects in 8 of 12.
+
+**Rate precision (step-3 baseline, held-out ≈ 17,500 rows each).**
+
+| Compartment | rate % | alarm τ | n_eff | i.i.d. CI95 | day-block CI95 | week-block CI95 |
+|-------------|--------|---------|-------|-------------|----------------|-----------------|
+| Reference | 0.86 | 23 | 774 | ±0.14 | 0.31 – 1.57 | 0.19 – 1.69 |
+| AICU | 1.02 | 10 | 1,793 | ±0.15 | 0.63 – 1.48 | 0.31 – 1.76 |
+| Automatoes | 2.39 | 61 | 286 | ±0.23 | 0.82 – 4.38 | 0.22 – 6.46 |
+| Digilog | 4.30 | 82 | 213 | ±0.30 | 1.78 – 7.04 | 0.52 – 11.20 |
+| IUACAAS | 1.62 | 63 | 279 | ±0.19 | 0.42 – 3.31 | 0.00 – 4.19 |
+| TheAutomators | 0.66 | 10 | 1,713 | ±0.12 | 0.33 – 1.05 | 0.14 – 1.27 |
+
+**Buffer.** Exceedance at buffer 0/1/2/3 days changes by ≤ 0.50 pp (largest: Automatoes 2.61 → 2.11 %); training share 63 / 58 / 52 / 47 %.
+With no buffer, held-out days 1 day from training have lower exceedance than days 3 days away in 5 of 6 compartments
+(e.g. TheAutomators 0.04 vs 0.69 %, AICU 0.58 vs 0.93 %; Reference equal at 0.08 %).
+
+**Resampling (Reference faults).** Ratio of fault deviation to normal p99.9: Tair 7.3 / 1.7 / 0.9 / 0.5 and RH 12.4 / 4.2 / 3.0 / 1.4
+at 5 / 15 / 30 / 60 min.
+
+### Interpretation
+
+- The short-term anomaly has a memory of a few hours; daily levels carry weeks of persistence (weather spells, crop growth,
+  strategy). The blocked split (D10) shares that seasonal state on purpose; the buffer only has to separate anomalies.
+- Days adjacent to training data look slightly better calibrated — a mild, honest optimism of the blocked split from
+  day-level persistence. Its effect on the overall rate is below the measurement noise, and lengthening the buffer costs
+  training data without measurable gain. The chronological robustness run (D10) bounds the pessimistic side.
+- 5-min data are oversampled for the slow dynamics but not for faults: the only real faults last 1–4 steps and vanish at
+  30-min resolution. Keeping 5 min also keeps detection delay at its finest.
+- The precision of a false-alarm rate is set by the number of independent alarm *runs*, not rows. The step-3 excess over
+  nominal is not significant for 5 of 6 compartments (Digilog is the exception at day-block level).
+  Every calibration metric must carry a block-bootstrap interval; comparisons should pool compartments.
+- 67–97 % of the variance is predictable structure (level + daily profile). A Mahalanobis distance on raw X therefore mostly
+  scores the time of day and season — a concrete mechanism behind H2 and an argument for residual-based scoring (branch 06).
+
+### Negative Results
+
+- **H-l confirmed** (ρ < 0.1 within ≈ 4 h); not a negative result, but the *daily* persistence is far longer than expected (ρ₇ up to 0.69).
+- **H-m refuted at the scale that matters**: a measurable but small adjacency effect, ≤ 0.5 pp on the overall rate.
+- **H-n refuted**: coarser steps hide the real faults.
+- **H-o refuted**: i.i.d. intervals (±0.12–0.30 pp) understate the uncertainty ≈ 10×; n_eff is 1–10 % of the row count.
+- Robust-sd scaling of fault visibility failed for Tair (zero MAD at sensor resolution); replaced by a percentile reference.
+
+### Status & Summary
+
+- **Completed.** Takeaway: the data have short anomaly memory but long level memory; 1-day buffer, 5-min step, and
+  block-bootstrap intervals for every rate (decision **D12**, approved 2026-10-24).
+- Next: EDA step 5 (actuator response, lags, regime definition).
+
+### Next Steps
+
+1. ~~User decision on D12~~ → approved 2026-10-24; `METHODOLOGY.md` §2.2 and §2.4 updated. Implement the split.
+2. Step 5: cross-correlation of X with lamps, vents, heating, screens and weather; Q3, Q7, Q11, Q12.
+3. Revisit the leakage check for dynamic models (branch 06) once their memory is known.
+
+### References
+
+- `notebooks/00_eda/04_temporal.ipynb`
+- Related: EXP-2026-10-24-004 (blocked split and baseline bands evaluated here)

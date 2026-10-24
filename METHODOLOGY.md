@@ -61,8 +61,10 @@ Relative humidity enters X as `logit(Rhair/100)` (bounded at 100 %, strongly lef
 
 - **Blocked** per compartment (D10, EDA step 3): consecutive 7-day blocks assigned in the repeating pattern
   train · train · train · validation · test (≈ 60 / 20 / 20 %), so every season and strategy appears in each set.
-  A **gap buffer** on both sides of every validation/test block, at least as long as the autocorrelation decay
-  time measured in EDA step 4, is dropped (prevents temporal leakage). Block length and buffer are fixed at `protocol-v1`.
+  A **1-day gap buffer** of training data on both sides of every validation/test block is dropped (D12, EDA step 4:
+  the anomaly decorrelates within ≈ 4 h; buffers of 0–3 days change exceedance by ≤ 0.5 pp). Resulting shares
+  ≈ 58 / 20 / 17 % train / validation / test, 5 % buffer. Data stay at the native **5-min** step (coarser steps hide
+  the real faults). Block length and buffer are fixed at `protocol-v1`.
 - Why not chronological: with the first 60 % as training, clean late-April–May data exceed training 99 % bands
   2–27 % of the time (nominal 1 %) because of seasonal and strategy drift — a calibration failure H2 does not test.
 - **Robustness experiment:** a chronological split (train on the past, test on the following weeks) is still run,
@@ -98,6 +100,11 @@ Magnitudes (k, durations, ramp slopes) are expressed relative to variability mea
 | Attribution accuracy (top-k contribution = injected variable) | injected test | Is the explanation right? (H3) |
 
 PR-AUC is preferred over ROC-AUC because anomalies are rare.
+
+**Uncertainty (D12).** Alarms and anomalies come in runs, so rows are not independent (EDA step 4: n_eff ≈ 1–10 % of the
+row count). Every rate metric is reported with a 95 % **block-bootstrap** interval, resampling whole days and whole
+weekly blocks (B = 2000, fixed seed); i.i.d. binomial intervals are not used. Comparisons between methods pool
+compartments where possible.
 
 ## 3. Phase 0 — Exploratory Data Analysis (on `main`)
 

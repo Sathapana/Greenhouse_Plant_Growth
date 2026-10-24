@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (3/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) |
+| Phase 0 — EDA (`main`) | 🔄 in progress (4/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) |
 | Shared pipeline + `protocol-v1` (`main`) | ⏳ not started | — | — |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -23,7 +23,7 @@
 - [x] 1 Data inventory → `data/DATA_DICTIONARY.md` (**gate**: revise `PROJECT.md` §4) — 2026-10-24
 - [x] 2 Data quality → cleaning rules (`clean.py`, `DATA_DICTIONARY.md` §7) — 2026-10-24
 - [x] 3 Univariate distributions → candidate bands; blocked split (D10), logit RH (D11) — 2026-10-24
-- [ ] 4 Temporal structure → gap-buffer length, resampling step
+- [x] 4 Temporal structure → gap-buffer length, resampling step (D12) — 2026-10-24
 - [ ] 5 Actuator response → regime definition
 - [ ] 6 Multivariate structure → Mahalanobis assumption diagnostics
 - [ ] 7 Physics features (VPD, dew point) → risk-window definition (literature-sourced)
@@ -31,9 +31,9 @@
 
 ## Next actions
 
-1. D10 and D11 approved 2026-10-24 (`METHODOLOGY.md` §2.1–2.2 updated); implement the blocked split and `logit_rh` in the shared pipeline once step 4 fixes the buffer length.
+1. D12 approved 2026-10-24 (`METHODOLOGY.md` §2.2/§2.4 updated). Implement the blocked split, `logit_rh` and block-bootstrap intervals in the shared pipeline (before `protocol-v1`).
 2. Confirm or amend D6 (monitored vs context variables).
-3. EDA step 4 — temporal structure: ACF decay → gap-buffer length (needed by D10), resampling step, effective sample size.
+3. EDA step 5 — actuator response (lags, regimes; Q3, Q7, Q11, Q12).
 4. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
@@ -51,13 +51,14 @@
 | D9 | 2026-10-24 | QC reasons in three kinds — **hard fault** (`out_of_range`, `glitch`, `halo`), **censored** (`ceiling`), **suspect** (`co2_spike`). Fitting excludes all flagged rows; the real-fault test set uses hard faults only | Suspect spikes may be real dosing plumes; censored values are real but unknown | One boolean flag without reasons; generic spike detector (rejected: flags hundreds of real control transients) |
 | D10 | 2026-10-24 | Replace the chronological 60/20/20 split by a **blocked split**: 7-day blocks train-train-train-val-test repeated, buffers around val/test blocks (length from step 4); keep a chronological "train past → test future" run as a separate robustness experiment | Chronological split: clean test data (late Apr–May) exceed training 99 % bands 2–27 % of the time (nominal 1 %) because season and strategies drift; every method would look miscalibrated for a reason H2 does not test. Blocked: median 0.0–2.3 % | Chronological split (realistic deployment, but confounds H2); set-point-relative variables (only partly remove drift); periodic refitting (a method choice, not a protocol) |
 | D11 | 2026-10-24 | Monitor `logit(Rhair/100)` instead of `Rhair` | RH bounded at 100 % → skew −1.1 to −2.2; logit gives skew −0.1 to −1.0 and nominal tail rate for Gaussian bands (median 0.28 % vs 0.33 % nominal) | Raw RH with quantile bands; VPD / humidity deficit (derived, step 7) |
+| D12 | 2026-10-24 | Gap buffer = **1 day** each side of val/test blocks; keep the **5-min** step (no resampling); report every rate metric with a **block-bootstrap** 95 % interval (resampling whole days and whole weekly blocks) | Anomaly memory ρ < 0.1 within 2.6–4.1 h; buffers 0–3 days change exceedance ≤ 0.5 pp; at 15/30 min the Tair faults drop from 7× to 1.7× / < 1× above normal noise; alarm runs give n_eff ≈ 200–1,800 per compartment, week-block CIs ≈ 10× i.i.d. | Buffer ≥ 3 days (train share 58 → 47 %, no measurable gain); 15-min means (lose faults); i.i.d. binomial intervals (far too narrow) |
 
 ## Open questions (to be answered by EDA)
 
 - ~~Q1 Exact variable list, units, sampling interval, time span?~~ → `data/DATA_DICTIONARY.md`
 - ~~Q2 Is there a reference compartment run by growers?~~ → yes, `Reference` (Dutch commercial growers)
 - Q3 Which regimes matter: lamps on/off, day/night, both? (step 5)
-- Q4 Autocorrelation decay time → gap buffer and resampling step? (step 4)
+- ~~Q4 Autocorrelation decay time → gap buffer and resampling step?~~ → anomaly ρ < 0.1 within 2.6–4.1 h; 1-day buffer, keep 5 min (D12, EDA 04)
 - Q5 Per-compartment or pooled "normal" model? (step 8)
 - ~~Q6 Branches merged back into `main` when finished?~~ → yes (D5)
 - Q7 Heating-pipe temperatures: monitored (X) or context (C)? (step 5)
@@ -96,3 +97,8 @@
   calibrated than global ones. **Seasonal drift dominates**: chronological split → test exceedance 2–27 % vs 1 % nominal;
   blocked split → near nominal → D10 proposed. Best candidate baseline: global Gaussian (logit RH) or quantile bands,
   Bonferroni α/3 → joint false alarms ≈ 1.3–1.4 % (median) at 1 % nominal. Start-up phase until ≈ 30 Dec (Q13). D10 and D11 approved. Lab book: EXP-2026-10-24-004.
+
+- **EDA step 4 done** (`04_temporal.ipynb`): variance = daily profile 36–87 % + slow level 10–47 % + anomaly 3–33 %;
+  anomaly memory ρ < 0.1 within 2.6–4.1 h, daily levels persist ≥ 1 week; buffer 0–3 days changes exceedance ≤ 0.5 pp
+  (adjacent days slightly optimistic); 15/30-min resampling hides the Tair faults; alarm n_eff ≈ 200–1,800 → week-block CIs
+  ≈ 10× i.i.d., and they include 1 % for the step-3 baseline in all compartments. D12 approved. Lab book: EXP-2026-10-24-005.
