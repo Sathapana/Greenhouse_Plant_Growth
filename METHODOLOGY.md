@@ -1,0 +1,183 @@
+# Methodology
+
+> **Status:** v0.1 (2026-10-24) — evaluation protocol **not yet frozen** (freezes at tag `protocol-v1`, end of EDA).
+> Lives on `main` only. Framing: [`PROJECT.md`](PROJECT.md) · Log: [`PROGRESS.md`](PROGRESS.md)
+
+---
+
+## 1. Repository workflow
+
+```text
+main ──●── EDA ──●── shared pipeline ──●── tag protocol-v1 ──┬─────────────●── merge ──●── final comparison
+       │ docs       src/greenhouse_ad     (splits, injection, │             ↑ (PR)
+       │            (io, features)         metrics frozen)    ├─ method/01-univariate-baseline
+       │                                                      ├─ method/02-mahalanobis
+       │                                                      ├─ method/03-robust-mcd
+       │                                                      ├─ method/04-pca-mspc
+       │                                                      ├─ method/05-regime-conditional
+       │                                                      ├─ method/06-residual-based
+       │                                                      ├─ method/07-mewma
+       │                                                      └─ method/08-benchmarks
+```
+
+**Rules**
+
+1. `PROJECT.md`, `METHODOLOGY.md`, `PROGRESS.md` are edited **on `main` only** (avoids merge conflicts;
+   one source of truth).
+2. EDA and the shared pipeline (`src/greenhouse_ad/`: loading, cleaning, features, splits, injection,
+   metrics, detector interface) are built on `main` **before** any method branch is created.
+3. Method branches are created from tag `protocol-v1`. A branch only adds:
+   `src/greenhouse_ad/detectors/<method>.py`, `notebooks/<NN>_<method>/`, `reports/<method>/RESULTS.md`.
+4. A change to shared code is made on `main` first, then `main` is merged into every open branch —
+   so all methods are always evaluated under the **same** protocol. Any protocol change bumps the tag
+   (`protocol-v2`) and invalidates earlier results until re-run.
+5. A finished branch is merged back into `main` (pull request), so the final comparison runs on
+   `main` with all detectors available. Branches are kept (not deleted) for history.
+
+**Assumption to confirm:** branches are merged back when finished (rule 5). The alternative — branches
+never merged, comparison done by collecting reports — is simpler but makes a single benchmark run impossible.
+
+## 2. Shared contracts (defined on `main`, frozen at `protocol-v1`)
+
+### 2.1 Detector interface
+
+Every method implements the same interface so the evaluation code never changes:
+
+```python
+class Detector(Protocol):
+    def fit(self, X: pd.DataFrame, context: pd.DataFrame | None = None) -> "Detector": ...
+    def score(self, X: pd.DataFrame, context: pd.DataFrame | None = None) -> pd.Series: ...
+        # higher = more anomalous, same index as X
+    def threshold(self, alpha: float) -> float: ...
+        # alarm threshold for nominal false-alarm rate alpha (analytical or empirical)
+    def explain(self, X: pd.DataFrame, context: pd.DataFrame | None = None) -> pd.DataFrame: ...
+        # per-variable contribution to the score (white-box requirement — mandatory)
+```
+
+`X` = monitored climate variables; `context` = conditioning variables (lamp state, day/night,
+outdoor weather, set-points) — used by conditional methods, ignored by the others.
+
+### 2.2 Data splits
+
+- Strictly **chronological** per compartment: train / validation / test (initial guess 60 / 20 / 20 %,
+  fixed after EDA), with a **gap buffer** between blocks at least as long as the autocorrelation
+  decay time measured in EDA (prevents temporal leakage).
+- Validation = clean data only, used to set thresholds.
+- Test = clean copy (for calibration) + injected copy (for detection).
+- Cross-compartment experiment: fit on compartment A, evaluate on compartment B.
+
+### 2.3 Anomaly injection taxonomy
+
+Injected **only** into test data, fixed seeds, logged as a ground-truth table
+(`start, end, type, variables, magnitude`).
+
+| Code | Type | Construction | Marginals preserved? | Purpose |
+|------|------|--------------|----------------------|---------|
+| I1 | Spike | add k·σ to one variable for 1–3 steps | no | control — univariate should catch it |
+| I2 | **Correlation break** | replace a segment of one variable by the same variable from another day **in the same regime** (time-shift swap) | **yes** | the core "hidden anomaly" (H1) |
+| I3 | Stuck sensor | hold one variable constant over a window | approx. | common real fault |
+| I4 | Drift | add a slow linear ramp to one variable | at first | slow degradation (MEWMA) |
+| I5 | Context mismatch | insert lamps-on climate during lamps-off context (or vice versa) | yes | contextual anomaly (regime methods) |
+
+Magnitudes (k, durations, ramp slopes) are expressed relative to variability measured in EDA.
+
+### 2.4 Metrics
+
+| Metric | Measured on | Question answered |
+|--------|-------------|-------------------|
+| Empirical false-alarm rate vs nominal α | clean test | Is the threshold calibrated? (H2) |
+| False alarms per day | clean test | Is it usable by a grower? |
+| Event-wise recall, per injection type | injected test | What does it catch? (H1) |
+| Point-wise PR-AUC | injected test | Threshold-free ranking quality |
+| Mean detection delay | injected test (I3, I4) | How fast? |
+| Attribution accuracy (top-k contribution = injected variable) | injected test | Is the explanation right? (H3) |
+
+PR-AUC is preferred over ROC-AUC because anomalies are rare.
+
+## 3. Phase 0 — Exploratory Data Analysis (on `main`)
+
+Notebooks in `notebooks/00_eda/`. Each step ends with a short written conclusion in `PROGRESS.md`.
+
+| Step | Notebook | Content | Output / decision |
+|------|----------|---------|-------------------|
+| 1 | `01_data_inventory` | Extract archive; list files, variables, units, resolution, time span per compartment | `data/DATA_DICTIONARY.md`; **gate:** revise `PROJECT.md` §4 |
+| 2 | `02_data_quality` | Missingness patterns, gaps, duplicated timestamps, clock changes (daylight saving), flat-lines, physically impossible values | cleaning rules → `src/greenhouse_ad/clean.py` |
+| 3 | `03_univariate` | Distributions per variable, per compartment, per regime | candidate univariate bands (baseline) |
+| 4 | `04_temporal` | Daily cycles, trends, autocorrelation (ACF), stationarity | gap-buffer length; resampling step |
+| 5 | `05_actuator_response` | Response of climate to lamps / vents / heating, with time lags (cross-correlation) | regime definition; context variables |
+| 6 | `06_multivariate` | Correlation and covariance per regime, condition number of Σ, PCA scree, multivariate normality (Mardia), Q–Q of D² vs χ²ₚ | how badly Mahalanobis assumptions fail — baseline for H2 |
+| 7 | `07_physics_features` | Derived VPD, dew point, absolute humidity; consistency with any provided humidity-deficit variable | feature set; risk-window definition (H4) |
+| 8 | `08_compartments` | Differences between compartments / control strategies | per-compartment vs pooled modelling decision |
+
+End of phase 0 → freeze §2 → tag `protocol-v1` → create method branches.
+
+### 3.1 Physics-derived features
+
+Saturation vapour pressure (Tetens form, T in °C, result in kPa):
+
+$$e_s(T) = 0.6108 \exp\!\left(\frac{17.27\,T}{T + 237.3}\right), \qquad \mathrm{VPD} = e_s(T)\left(1 - \frac{RH}{100}\right)$$
+
+Dew point via the Magnus formula; dew-point margin = T_air − T_dew.
+Disease-risk thresholds on VPD / RH / duration: **to be sourced from horticultural literature
+(TODO — not yet verified)**, not invented.
+
+## 4. Method specifications (one per branch)
+
+Each branch's `RESULTS.md` reports: assumptions checked, fitted parameters, calibration, metrics table
+(§2.4), failure cases, and what the next method should fix.
+
+### 4.1 `method/01-univariate-baseline`
+Per-variable bands (mean ± kσ, or empirical quantiles), optionally per regime. Alarm if any variable
+leaves its band. Bonferroni correction (α/p per variable) so the joint false-alarm rate is at most α.
+*Expected:* catches I1, misses I2 and I5 → reference point for H1.
+
+### 4.2 `method/02-mahalanobis`
+$$D^2(x) = (x-\hat\mu)^\top \hat\Sigma^{-1}(x-\hat\mu)$$
+With known μ, Σ and Gaussian data, D² ~ χ²ₚ. With μ̂, Σ̂ estimated from n points, a new point follows
+$\frac{p(n+1)(n-1)}{n(n-p)}F_{p,\,n-p}$ (≈ χ²ₚ for large n). Explanation: per-variable decomposition of D²
+(e.g. via Σ̂^{-1/2}-whitened coordinates or conditional contributions).
+*Checks:* condition number of Σ̂; Q–Q vs χ²ₚ; calibration.
+
+### 4.3 `method/03-robust-mcd`
+Minimum Covariance Determinant (Rousseeuw 1984; FastMCD, Rousseeuw & Van Driessen 1999): estimate μ, Σ
+from the h-subset with smallest det(Σ), then reweight; consistency correction. `sklearn.covariance.MinCovDet`.
+*Question:* how much do past (unlabelled) anomalies in training data inflate the classical Σ̂?
+
+### 4.4 `method/04-pca-mspc`
+Fit PCA with k components on standardised training data.
+- **T²** = Σᵢ₌₁ᵏ tᵢ² / λᵢ — unusual *within* the normal correlation structure.
+- **SPE** = ‖x − x̂‖² — distance *from* the structure → the correlation-break detector.
+- Limits: T² from F distribution; SPE from Box's / Jackson–Mudholkar approximation.
+- Contribution plots for both statistics.
+- Choice of k: cross-validated reconstruction error or explained-variance criterion, decided on validation data.
+
+### 4.5 `method/05-regime-conditional`
+(a) Known regimes (from EDA step 5, e.g. lamps × day/night): separate (μ_r, Σ_r); score with the regime's model.
+(b) Unknown regimes: GMM, score = −log p(x). Number of components by BIC (Bayesian Information Criterion).
+*Question:* does conditioning fix the calibration failure seen in 4.2 (H2) and catch I5?
+
+### 4.6 `method/06-residual-based`
+Model dynamics, then score the residuals: e_t = x_t − x̂_{t|t−1}.
+- VAR(p) with exogenous context (VARX); order by information criterion.
+- Linear-Gaussian state-space model / Kalman filter: innovations are ≈ independent with known covariance S_t,
+  so e_tᵀ S_t⁻¹ e_t ~ χ²ₚ restores a valid threshold.
+*Question:* does whitening in time fix the false-alarm inflation caused by autocorrelation?
+
+### 4.7 `method/07-mewma`
+$$Z_t = \lambda x_t + (1-\lambda) Z_{t-1},\qquad T^2_t = Z_t^\top \Sigma_Z^{-1} Z_t,\quad \Sigma_Z \to \tfrac{\lambda}{2-\lambda}\Sigma$$
+(Lowry et al., 1992), applied preferably to residuals from 4.6. MCUSUM (Crosier, 1988) as a variant.
+Threshold by average run length (ARL) on clean validation data.
+*Target:* I3, I4 (slow / persistent faults); detection delay.
+
+### 4.8 `method/08-benchmarks`
+Isolation Forest, Local Outlier Factor, dense autoencoder (reconstruction error ≈ nonlinear SPE).
+Thresholds set empirically on validation data. Explanation via the same contribution protocol where possible.
+*Purpose:* show whether white-box methods are competitive — not a production candidate.
+
+## 5. Reproducibility
+
+- Raw data are never modified; `data/raw/` is read-only and git-ignored. Archive verified by MD5
+  (`2a0c7f3332881caef54ca8f4dc60c9a3`).
+- All randomness (injection, splits, models) seeded; seeds recorded in each `RESULTS.md`.
+- Environment: `requirements.txt` (pin exact versions with `pip freeze` once the environment is created).
+- Each result is tagged with the protocol version it was produced under.

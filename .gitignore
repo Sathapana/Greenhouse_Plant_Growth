@@ -1,0 +1,22 @@
+# Data: never versioned (raw is read-only, others are regenerated)
+data/**
+!data/**/
+!data/**/.gitkeep
+!data/DATA_DICTIONARY.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
