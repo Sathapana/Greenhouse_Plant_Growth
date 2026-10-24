@@ -31,7 +31,7 @@
 
 ## Next actions
 
-1. Create the Python environment: `pip install -r requirements.txt` then `pip install -e .`; run `pytest`.
+1. ~~Create the Python environment~~ → done with `uv sync` (Python 3.12, `uv.lock`); `uv run pytest` passes.
 2. Run `notebooks/00_eda/01_data_inventory.ipynb` to reproduce the step-1 tables.
 3. Confirm or amend D6 (monitored vs context variables).
 4. EDA step 2 — data quality (daylight-saving correction first).
@@ -76,3 +76,4 @@
   physically impossible values present (real faults); lamp-status/lamp-PAR inconsistency in Reference.
 - Decisions D5 (merge back), D6 (X/C split — proposed), D7 (flag, don't delete).
 - Findings recorded in `LABBOOK.md`: EXP-2026-10-24-001 (Tikrit dataset audit), EXP-2026-10-24-002 (EDA step 1).
+- Environment set up with `uv` (deps moved from `requirements.txt` into `pyproject.toml`; `uv.lock`, `.python-version` = 3.12); tests pass.

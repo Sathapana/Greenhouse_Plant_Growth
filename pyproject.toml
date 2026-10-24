@@ -7,6 +7,24 @@ name = "greenhouse-ad"
 version = "0.1.0"
 description = "Multivariate anomaly detection for greenhouse micro-climates"
 requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pyarrow",       # parquet for data/interim and data/processed
+    "scipy",
+    "statsmodels",   # VAR, state-space / Kalman, ACF
+    "scikit-learn",  # MinCovDet, PCA, GaussianMixture, IsolationForest, LOF
+]
+
+[dependency-groups]
+dev = [
+    "py7zr",         # extract the .7z archive from Python (Windows-friendly)
+    "matplotlib",
+    "seaborn",
+    "jupyterlab",
+    "ipykernel",
+    "pytest",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

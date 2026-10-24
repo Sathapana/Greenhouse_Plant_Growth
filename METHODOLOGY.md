@@ -182,5 +182,5 @@ Thresholds set empirically on validation data. Explanation via the same contribu
 - Raw data are never modified; `data/raw/` is read-only and git-ignored. Archive verified by MD5
   (`2a0c7f3332881caef54ca8f4dc60c9a3`).
 - All randomness (injection, splits, models) seeded; seeds recorded in each `RESULTS.md`.
-- Environment: `requirements.txt` (pin exact versions with `pip freeze` once the environment is created).
+- Environment: managed with `uv`; dependencies in `pyproject.toml`, exact versions pinned in `uv.lock` (committed), Python pinned in `.python-version`.
 - Each result is tagged with the protocol version it was produced under.
