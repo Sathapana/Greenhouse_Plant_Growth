@@ -11,7 +11,7 @@
 | Shared pipeline + `protocol-v1` (`main`) | ✅ frozen 2026-10-25 | `protocol-v1` | `io`, `clean`, `features` (X, fit mask, context), `splits`, `physics`, `metrics` (calibration + detection), `injection` (I1–I5), `detectors/base.py` (protocol); injection check EXP-2026-10-25-005 |
 | `method/01-univariate-baseline` | ✅ merged into `main` (PR #1) | `protocol-v1` | Primary G: test 0.45–0.88 % at α = 1 %; real faults 6/7; I1 0.16→1.00; in-band I2 at chance (H1 premise); I3/I5 at chance; regime bands ≈ 3× over nominal (EXP-2026-10-25-006) |
 | `method/02-mahalanobis` | ✅ merged into `main` (PR #2) | `protocol-v1` | Primary M: test 0.29–1.07 % at α = 1 % (conservative, test D² below χ²₃); real faults 6/7; in-band I2 0.19 vs G 0.08 (paired +0.11, H1 supported, small effect); H2 not supported; validation thresholds rejected (D15) (EXP-2026-10-25-007) |
-| `method/03-robust-mcd` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/03-robust-mcd` | ✅ merged into `main` (PR #3) | `protocol-v1` | Negative: MCD drops 10–16 % of training rows, concentrated in day regime / midday / spring (normal is a mixture, not contaminated); R75 test 0.57–5.59 % at α = 1 % (mean 2.5 %), R50 9.2 %; in-band I2 excess vs M +0.03 (CI −0.01–0.07); real faults 6/7 (EXP-2026-10-25-008) |
 | `method/04-pca-mspc` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/05-regime-conditional` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/06-residual-based` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
@@ -35,10 +35,13 @@
 2. ~~Create the eight method branches~~ → created 2026-10-25 from `protocol-v1` (local; not yet pushed).
 3. ~~`method/01-univariate-baseline`~~ → evaluated 2026-10-25 (EXP-2026-10-25-006); merged into `main` via PR #1 (D5).
 4. ~~`method/02-mahalanobis`~~ → evaluated 2026-10-25 (EXP-2026-10-25-007); merged into `main` via PR #2 (D5).
-5. `method/03-robust-mcd`: merge `main` into the branch first; detector, notebook, `RESULTS.md`. Key question: does a robust Σ̂
-   narrow the ellipsoid and raise in-band I2 recall at calibrated α?
-6. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-7. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+5. ~~`method/03-robust-mcd`~~ → evaluated 2026-10-25 (EXP-2026-10-25-008); merged into `main` via PR #3 (D5). Answer: no — the
+   robust Σ̂ rejects normal daytime/spring operation.
+6. `method/04-pca-mspc`: merge `main` into the branch first; detector, notebook, `RESULTS.md` (classical covariance; does SPE
+   isolate correlation breaks better than RBC on D²?).
+7. Check the Automatoes week 2020-01-19 → 01-26 (51 % of rows rejected by the MCD) against QC flags and the strategy log.
+8. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+9. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -171,3 +174,7 @@
   RBC contributions. Calibrated but conservative (test 0.29–1.07 %, mean 0.51 %; test D² below χ²₃ in all compartments); in-band
   I2 recall 0.19 vs univariate 0.08 (paired +0.11, 95 % CI 0.08–0.15) → H1 supported, small effect; H2 not supported under the
   blocked split; validation thresholds inflated up to 2.5× by the wind-down block. Lab book: EXP-2026-10-25-007.
+- **Method 03 evaluated and merged** (branch commit `d687725`; PR #3, merge commit `412c82e`): reweighted MCD (h = 0.75 n primary,
+  maximal-breakdown variant), D² and RBC as method 02. Negative result: the MCD drops 10–16 % of training rows — 21–56 % of day
+  rows, midday hours, spring blocks — so "normal" is a mixture, not a contaminated ellipse. R75 test 2.5× nominal (R50 9×); paired
+  in-band I2 excess over M +0.03 (CI −0.01–0.07); PR-AUC ≈ M. Classical M stays the reference global model. Lab book: EXP-2026-10-25-008.

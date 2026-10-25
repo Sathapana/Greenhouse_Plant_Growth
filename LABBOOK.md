@@ -24,6 +24,7 @@
 | [EXP-2026-10-25-005](#exp-2026-10-25-005) | 2026-10-25 | Protocol check — anomaly injection on the real test data | completed | I1/I4 discriminate; I3/I5 need dynamic/contextual methods; I2 redesigned (break size as magnitude); D19 proposed |
 | [EXP-2026-10-25-006](#exp-2026-10-25-006) | 2026-10-25 | Method 01 — univariate bands (baseline for H1) | completed | Primary G calibrated (test 0.45–0.88 % at 1 %); in-band I2 at chance (H1 premise); regime bands ≈ 3× over nominal |
 | [EXP-2026-10-25-007](#exp-2026-10-25-007) | 2026-10-25 | Method 02 — global Mahalanobis distance (multivariate contrast for H1) | completed | Calibrated, conservative (test 0.29–1.07 % at 1 %); in-band I2 0.19 vs univariate 0.08 (H1, small effect); H2 not supported |
+| [EXP-2026-10-25-008](#exp-2026-10-25-008) | 2026-10-25 | Method 03 — robust Mahalanobis distance (MCD) | completed | Negative: MCD rejects sunny spring days (normal is a mixture, not contaminated); R75 2.5× nominal; no excess-recall gain over M |
 
 ---
 
@@ -1431,3 +1432,99 @@ resamples of events.
 - Branch `method/02-mahalanobis`: `reports/mahalanobis/RESULTS.md`, `notebooks/02_mahalanobis/01_evaluation.ipynb`
 - Alcalá, C. F. & Qin, S. J. (2009). Reconstruction-based contribution for process monitoring. *Automatica* 45(7), 1593–1600.
 - Related: EXP-2026-10-25-002 (Mahalanobis assumptions in EDA), EXP-2026-10-25-006 (method 01).
+
+---
+
+<a id="exp-2026-10-25-008"></a>
+## EXP-2026-10-25-008 — Method 03: robust Mahalanobis distance (MCD)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-008
+status: completed
+protocol: protocol-v1
+branch: method/03-robust-mcd (commit d687725; merged into main via PR #3, 412c82e)
+tags: [method-03, mcd, robust, h1, h2, calibration, negative-result]
+```
+
+### Context
+
+Third method under the frozen protocol (`METHODOLOGY.md` §4.3). Method 02 (EXP-2026-10-25-007) found the classical Σ̂ wider than
+the test weeks need (test D² below χ²₃) and only a small in-band I2 gain over the univariate baseline. §4.3 asks how much past
+unlabelled anomalies inflate the classical Σ̂. Full results: `reports/robust-mcd/RESULTS.md`; notebook
+`notebooks/03_robust-mcd/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1
+Seeds     : injection copy_seed base 0; bootstrap seed 0; FastMCD random_state 0
+```
+
+### Objective
+
+**Goal:** Measure how much the classical Σ̂ is inflated by unlabelled anomalies, and whether a robust Σ̂ restores sensitivity at
+calibrated α.
+
+**Hypotheses:**
+- **H-am** The rows down-weighted by the MCD are scattered (anomalies), not concentrated in a regime, clock hour or season.
+- **H-an** The primary robust model (R75) is calibrated on clean test data (rate within the week-block CI around α).
+- **H-ao** R75 detects more in-band I2 breaks than M beyond its own null (paired excess > 0).
+
+### Operations
+
+`RobustMCD` (subclass of method 02's `Mahalanobis`): μ̂, Σ̂ from `sklearn.covariance.MinCovDet` (FastMCD → Croux–Haesbroeck
+consistency correction → reweighting at χ²₃(0.975) → corrected again; verified in the unit tests), score D², RBC contributions,
+χ²₃ threshold. Variants **R75** (h = 0.75 n, **primary, declared before evaluation**) and R50 (h = (n + p + 1)/2). M (method 02)
+and G (method 01) re-run on the same seeded injections. Diagnostics: share of rows kept by the reweighting, by regime, controller
+clock hour and 7-day training block; generalised eigenvalues and determinant ratio of Σ̂_MCD vs Σ̂_classical; Q–Q of D² vs χ²₃.
+Paired in-band I2 comparison (2000 bootstrap resamples of events).
+
+### Results
+
+- **Down-weighted rows:** R75 drops 10–16 % of training rows (2.5 % expected at a clean Gaussian): 21–56 % of day-regime rows,
+  ≤ 7 % of night rows (night+lamps ≤ 14 %), mostly at controller-clock hours 11–19 (up to 42 %) and in spring training blocks
+  15–22 (up to 69 % in block 22). Automatoes block 5 (2020-01-19 23:00 → 01-26 23:00 UTC) loses 51 %.
+- **Σ̂ narrower:** determinant ratio R75 0.23–0.69, R50 0.13–0.36; smallest generalised eigenvalue 0.30–0.74 (R75).
+- **Calibration (α = 1 %, test):** R75 0.57–5.59 % (mean 2.52 %; above 1 % in five of six; only Digilog's wide week-block CI
+  excludes 1 %), ≈ 2.2 false alarms/day; R50 1.2–16.9 % (mean 9.2 %); M 0.51 %. Validation R75 mean 10.7 % (5.1 % without the
+  wind-down block). Q–Q: R75 training D² 1.26–4.57× χ²₃ at 99 %, test 0.90–1.53×.
+- **Real faults:** 6/7 for all variants.
+- **Injection:** raw recall above M (I1 2σ 0.37 vs 0.23; I2 2σ 0.75 vs 0.60) but the null rises with it; excess over null I2
+  0.02/0.18/0.29/0.48 (M 0.03/0.18/0.24/0.48), I4 3–4σ 0.50/0.56 (M 0.69/0.78). PR-AUC R75 within ±0.04 of M; R50 lower.
+- **In-band I2 (355 events):** R75 recall 0.37 (0.32–0.42), excess 0.12 (0.07–0.17); M 0.19, excess 0.09 (0.05–0.12); paired
+  excess R75 − M +0.03 (−0.01–0.07).
+- **Attribution top-1:** R75 0.81 (889 events), R50 0.71 (1000), M 0.86, G 0.90.
+
+### Interpretation
+
+- The classical Σ̂ is wide because "normal" is a mixture of operating states (night/day, winter/spring), not because of
+  contamination. The MCD's support mask is a map of that structure: it rejects sunny spring days.
+- This is the H2 mechanism appearing in a different form: a single elliptical model cannot represent several regimes — the
+  classical estimate absorbs them into a wide, conservative ellipsoid (method 02); the robust estimate keeps one core and
+  mislabels the rest (this experiment).
+
+### Negative Results
+
+- **H-am refuted:** the down-weighted rows are structured (day regime, midday, spring), not scattered anomalies.
+- **H-an refuted:** R75 alarms 2.5× nominal on test; R50 9×.
+- **H-ao refuted:** no excess-recall gain over M (+0.03, CI includes 0); higher raw recall is matched by chance alarms.
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #3, branch kept). Robust estimation is not a fix for the global model; the classical
+  M (method 02) remains the reference global model.
+
+### Next Steps
+
+1. `method/04-pca-mspc`: merge `main` into the branch; keep the classical covariance; test whether SPE isolates correlation breaks.
+2. Methods 05/06 must model the day/season structure the MCD exposed.
+3. Check the Automatoes week 2020-01-19 → 01-26 against QC flags and the strategy log (candidate atypical week).
+
+### References
+
+- Branch `method/03-robust-mcd`: `reports/robust-mcd/RESULTS.md`, `notebooks/03_robust-mcd/01_evaluation.ipynb`
+- Rousseeuw, P. J. (1984). Least median of squares regression. *JASA* 79(388), 871–880.
+- Rousseeuw, P. J. & Van Driessen, K. (1999). A fast algorithm for the minimum covariance determinant estimator. *Technometrics* 41(3), 212–223.
+- Croux, C. & Haesbroeck, G. (1999). Influence function and efficiency of the MCD scatter matrix estimator. *J. Multivariate Analysis* 71(2), 161–190.
+- Related: EXP-2026-10-25-002 (EDA 06), EXP-2026-10-25-007 (method 02).
