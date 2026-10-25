@@ -27,6 +27,7 @@
 | [EXP-2026-10-25-008](#exp-2026-10-25-008) | 2026-10-25 | Method 03 — robust Mahalanobis distance (MCD) | completed | Negative: MCD rejects sunny spring days (normal is a mixture, not contaminated); R75 2.5× nominal; no excess-recall gain over M |
 | [EXP-2026-10-25-009](#exp-2026-10-25-009) | 2026-10-25 | Training-data check — Automatoes week rejected by the MCD | completed | Not a fault: CO₂ set-point trial at 1000 ppm (01-21 → 01-27); kept in training (D20) |
 | [EXP-2026-10-25-010](#exp-2026-10-25-010) | 2026-10-25 | Method 04 — PCA-MSPC (T² and SPE; test of H3) | completed | H3 not supported: SPE does not isolate breaks, attribution 0.75 vs 0.86 (M); PRESS-k = 1 detects less than M; k = 2 ≈ M |
+| [EXP-2026-10-25-011](#exp-2026-10-25-011) | 2026-10-25 | Structure check — which context narrows the day/season structure? | completed | Existing context (regime, diurnal, weather, set-points) removes it; new season features add nothing; conditioned residuals heavy-tailed (χ² 2.4–3.7 % at 1 %) → `features.diurnal` (D21) |
 
 ---
 
@@ -1712,3 +1713,95 @@ top-1 are read at the first alarm. Paired in-band I2 comparison (2000 bootstrap 
 - Bro, R., Kjeldahl, K., Smilde, A. K. & Kiers, H. A. L. (2008). Cross-validation of component models: a critical look at current methods. *Anal. Bioanal. Chem.* 390, 1241–1251.
 - Alcalá, C. F. & Qin, S. J. (2009). Reconstruction-based contribution for process monitoring. *Automatica* 45(7), 1593–1600.
 - Related: EXP-2026-10-25-002 (EDA 06), EXP-2026-10-25-007 (method 02), EXP-2026-10-25-008 (method 03).
+
+---
+
+<a id="exp-2026-10-25-011"></a>
+## EXP-2026-10-25-011 — Structure check: which context narrows the day/season structure?
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-011
+status: completed
+protocol: protocol-v1
+branch: main
+tags: [structure, context, conditioning, calibration, heavy-tails, mcd]
+```
+
+### Context
+
+Methods 02–04 showed that the global Σ̂ is wide because "normal" is a mixture of operating states; the MCD (method 03,
+EXP-2026-10-25-008) rejects day-regime rows, midday hours and spring weeks. Before branches 05 (regime-conditional) and 06
+(residual-based) — and before adding any context feature to shared code — this check measures which context variables carry the
+structure. Notebook: `notebooks/00_protocol/03_structure_narrowing.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1
+Seeds     : FastMCD random_state 0; bootstrap seed 0
+```
+
+### Objective
+
+**Goal:** Find the context that narrows the day/season structure, and decide whether new context features are needed.
+
+**Hypotheses:**
+- **H-au** Regime (D13) plus existing context (diurnal clock, instantaneous weather, set-points) leaves a season component that
+  new slow features (day length, trailing 24-h radiation and outdoor temperature) remove (det ratio and held-out R² improve
+  measurably).
+- **H-av** After conditioning, the MCD's rejections are no longer concentrated in day or spring rows.
+- **H-aw** The narrower conditional ellipsoid stays calibrated on held-out weeks under the Gaussian χ²₃ limit.
+
+### Operations
+
+Per compartment: OLS of X on nested context sets F0 (none) … F5 (regime, UTC-hour harmonics 1–2, Iglob/Tout/AbsHumOut/Windsp,
+new season features daylight_24h / iglob_24h / tout_24h, set-points), F4 per regime, and a reference with the trailing 7-day mean
+of X; fitted on training ∩ fit-mask rows; residual covariance from the training residuals. Actuators excluded (feedback, D13).
+Measured: det(Σ̂_e)/det(Σ̂), residual sd ratios, test R²; residual D² rate at χ²₃(0.99) on test and on validation without the
+wind-down block; reweighted MCD (h = 0.75 n) on the training residuals — share rejected by regime and season; drop-one of the
+season features; in-sample rate, Mardia b₂, training-quantile threshold on test, burst length and autocorrelation of D².
+
+### Results
+
+- **Narrowing (medians):** det ratio regime 0.175 → + diurnal 0.084 → + weather 0.044 → + season features 0.038 → + set-points
+  0.008 (7-day X level: 0.005). Test R² (F1 / F2 / F3 / F5): Tair 0.65 / 0.75 / 0.82 / 0.92, logit RH 0.21 / 0.39 / 0.56 / 0.51,
+  CO₂ 0.27 / 0.37 / 0.47 / 0.69.
+- **Season features:** + 0.006 in det ratio, ≤ 0.02 in R²; dropping any one from F4 changes R² by ≤ 0.01.
+- **MCD on the residuals:** rejected day / night 20.6 / 3.7 % (F0) → 7.5 / 7.7 % (F3); spring / winter 22.6 / 1.4 % (F0) →
+  11.0 / 6.8 % (F3) → 8.3 / 7.8 % (F5); overall 7.6–8.2 % (vs 2.5 % at a Gaussian).
+- **Calibration at χ²₃(0.99):** test 2.41 / 3.00 / 2.46 / 3.02 / 3.65 % for F1–F5 (global 0.42 %); validation without wind-down
+  1.9–3.4 %. Training rows in-sample 2.4–3.0 %; Mardia b₂ 19–25 (Gaussian 15); training-quantile threshold → test 0.71 % (F1),
+  0.80 % (F3), 1.13 % (F5); test / training median D² 0.84–1.02. Exceedance runs 2.9–3.1 rows on average; lag-1 h ACF of D²
+  0.38–0.45.
+
+### Interpretation
+
+- The structure the MCD exposed is diurnal + weather (day/night) and strategy (season, through set-points) — all of it already in
+  `features.context`. There is no separate slow seasonal level left to model.
+- Conditioning narrows "normal" by up to two orders of magnitude in generalised variance and the narrowing generalises to
+  held-out weeks; what fails is the Gaussian tail. This is the same mechanism behind the ≈ 3× false-alarm rates of regime bands
+  (method 01) and regime Gaussians (EDA 06): within a regime, deviations are heavy-tailed and bursty.
+
+### Negative Results
+
+- **H-au refuted:** the new season features add no measurable narrowing.
+- **H-av confirmed:** after weather conditioning the MCD rejects day and night equally; with set-points also spring and winter.
+- **H-aw refuted:** conditioned residuals are heavy-tailed (2.4–3.7 % at nominal 1 %); an empirical training-quantile threshold
+  restores 0.7–1.1 %.
+
+### Status & Summary
+
+- **Completed.** No new season features needed. **D21** (approved 2026-10-25): add only a shared UTC diurnal-harmonics helper
+  (`features.diurnal`) for branches 05/06; no season features; no protocol change. Branches 05/06 should use training-residual
+  empirical tails (or heavy-tailed models) for their thresholds.
+
+### Next Steps
+
+1. `method/05-regime-conditional` (D21 approved; `features.diurnal` available).
+
+### References
+
+- `notebooks/00_protocol/03_structure_narrowing.ipynb`
+- Related: EXP-2026-10-25-002 (EDA 06, regime Gaussians), EXP-2026-10-25-006 (method 01, regime bands), EXP-2026-10-25-008
+  (method 03, MCD).

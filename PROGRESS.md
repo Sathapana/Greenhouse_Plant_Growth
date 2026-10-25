@@ -41,10 +41,15 @@
    not supported; static global models exhausted, M (method 02) stays the reference.
 7. ~~Check the Automatoes week 2020-01-19 → 01-26~~ → CO₂-enrichment trial (set-point 1000 ppm, 01-21 12:30 → 01-27 14:05 UTC),
    not a fault (EXP-2026-10-25-009); D20 approved 2026-10-25: kept in training, no protocol change.
-8. `method/05-regime-conditional`: merge `main` into the branch first; detector, notebook, `RESULTS.md`. Must keep the regime
-   sensitivity (I5) without the ≈ 3× false-alarm rate of regime bands / regime Gaussians, and narrow the day/season structure.
-9. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-10. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+8. ~~Narrow the day/season structure before branch 05~~ → structure check 2026-10-25 (EXP-2026-10-25-011): carried by regime,
+   diurnal harmonics, instantaneous weather and set-points (all in context); new season features add nothing; conditioned
+   residuals are heavy-tailed. D21 approved 2026-10-25: `features.diurnal` added (shared helper; no protocol change); `main`
+   merged into branches 05–08.
+9. `method/05-regime-conditional`: merge `main` into the branch first; detector, notebook, `RESULTS.md`. Must keep the regime
+   sensitivity (I5) without the ≈ 3× false-alarm rate — EXP-2026-10-25-011: use regime + diurnal + weather conditioning and
+   empirical training-residual tails for the threshold.
+10. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+11. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -70,6 +75,7 @@
 | D18 | 2026-10-25 | Exclude the **start-up weeks** (before 2019-12-30 23:00 UTC, i.e. 16–30 Dec local) from fitting — fit mask only, rows stay in the data (D7); `features.START_UP_END`, `fit_mask(exclude_start_up=True)` | EDA 08: atypical (1.7–29.7 % exceedance under a model without them), widen Σ̂ by up to 1.85× in one direction, lie entirely in training blocks 0–1 so no held-out week resembles them; held-out calibration stays near nominal (0.38–1.55 % vs 0.42–1.23 %). Cost: 15.6 % of training rows | Keep them (wider, less sensitive models); cut later, e.g. 8 Jan (the RH ramp continues into January — removes more training data for a soft boundary); per-compartment cut-offs |
 | D19 | 2026-10-25 | Injection and detection parameters (`injection.py`, `metrics.py`). Per compartment (D17): one injected copy of the test set per type × magnitude, ≤ 20 events, ≥ 12 h apart, only on test ∩ unflagged rows, seeds `copy_seed(compartment, kind, magnitude)` from 0; σ = training sd of the variable. **I1** spike ±k·σ, k ∈ {2, 3, 4, 6}, 1–3 steps · **I2** correlation break: 3-h segment of one variable copied from the same clock time ±1–14 days, same regime ≥ 90 %, minimum RMS break k ∈ {0.5, 1, 1.5, 2} σ · **I3** stuck at the last value for {1, 3, 6, 12} h · **I4** linear ramp to ±k·σ over 24 h, k ∈ {1, 2, 3, 4} · **I5** night segment of {1, 3} h replaced by the opposite lamp state at the same clock time ±1–14 days. Detection: an event counts if an alarm falls in [start, end + 1 h]; recall always reported with its null control (same windows on clean data); false alarms per day = alarm runs per day; attribution = top-1 contribution at the first alarm (single-variable events); I2 results reported with the share of injected values outside the training 99 % band | EXP-2026-10-25-005: I1/I4 grids span recall ≈ null → 1.00; I3/I5 invisible to single-step context-free detectors (their target branches); first I2 (segment length as magnitude, ±7 d) gave breaks ≈ 0.6σ and chance-level recall → redesigned: Mahalanobis 0.60 vs univariate 0.33 at 2σ (null ≈ 0.1); but large breaks leave the 99 % band in up to 17 % of rows | σ of the deseasonalised anomaly (EDA 04) instead of total sd (smaller σ → much smaller injections; harder to compare across methods that model the daily cycle differently); I2 by segment length (rejected: invisible); I2 constrained to stay inside the band (only small breaks remain); tolerance 0 h (penalises smoothing methods) or 4 h (more chance hits) |
 | D20 | 2026-10-25 | **Keep** the Automatoes CO₂-enrichment week (`co2_sp` 1000 ppm, 2020-01-21 12:30 → 01-27 14:05 UTC; 1,747 training rows) in the fit mask — no protocol change | EXP-2026-10-25-009: the rows the MCD rejects (method 03) are set-point-driven — CO2air tracks `co2_vip` with the usual offset (42 ppm), no QC flag, Tair/RH unremarkable, other compartments unchanged. Flag-don't-delete (D7) targets faults; strategy changes are kept elsewhere (D15). Excluding it narrows Automatoes σ(CO₂) 156 → 138 ppm and moves test calibration 0.57 → 1.16 % (still within CI) | Exclude the episode from fitting (needs a general strategy-change rule for all compartments, `protocol-v2`, re-run of methods 01–03); flag it as a new QC kind (it is not a fault) |
+| D21 | 2026-10-25 | Add **no** season features to `features.context`; add one shared helper `features.diurnal(index)` (sin/cos of the UTC hour, harmonics 1–2) for branches 05/06. No protocol change | EXP-2026-10-25-011: day/season structure is carried by existing context — det ratio regime 0.175 → + diurnal 0.084 → + weather 0.044 → + set-points 0.008; daylight_24h / iglob_24h / tout_24h add 0.006 and ≤ 0.02 R²; after weather conditioning the MCD rejects day and night equally (7.5 / 7.7 %), with set-points spring and winter too (8.3 / 7.8 %). Diurnal harmonics are the one ingredient not yet shared (regime → + diurnal halves the det ratio) | Add nothing (each branch derives harmonics from the index — risks inconsistent definitions); add the three season features anyway (no measurable gain; more columns to keep causal) |
 
 ## Open questions (to be answered by EDA)
 
@@ -190,3 +196,9 @@
   Bonferroni over the two, RBC of the dominating statistic; k by element-wise PRESS = 1 in all compartments. Calibrated (test mean
   0.51 %); P\* below M on I1/I2/I4 (in-band I2 excess −0.07, CI −0.10 – −0.04), P2 ≈ M. H3 not supported: I2 no more SPE-dominated
   than I1/I4, attribution 0.75 vs 0.86 (M), SPE contributions tie at k = p − 1. Lab book: EXP-2026-10-25-010.
+- **Structure check** (`notebooks/00_protocol/03_structure_narrowing.ipynb`): linear conditioning of X on nested context sets.
+  Regime + diurnal + instantaneous weather removes the day/night concentration of the MCD rejections, set-points the spring one;
+  new season features (day length, trailing 24-h radiation / outdoor temperature) add nothing. Conditioned residuals are
+  heavy-tailed (χ²₃ 2.4–3.7 % at 1 % on test; training quantile → 0.7–1.1 %). Lab book: EXP-2026-10-25-011.
+- **D21 approved:** `features.diurnal(index)` (UTC-hour sin/cos, harmonics 1–2) + test (61 pass); `METHODOLOGY.md` §2.1 note.
+  Shared code, not a protocol change → no tag bump; `main` merged into `method/05` … `method/08`.

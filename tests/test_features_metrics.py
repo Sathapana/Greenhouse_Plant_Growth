@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from greenhouse_ad.features import (ACTUATOR_COLS, LIGHT_COLS, SETPOINT_COLS, WEATHER_COLS, X_COLS, context,
-                                    fit_mask, logit_rh, monitored, regime)
+                                    diurnal, fit_mask, logit_rh, monitored, regime)
 from greenhouse_ad.metrics import block_bootstrap_ci, rate_with_ci
 from greenhouse_ad.splits import ORIGIN
 
@@ -72,3 +72,13 @@ def test_context_columns_and_alignment():
     assert pd.isna(c["regime"].iloc[2]) and c["regime"].iloc[3] == "day"
     assert c["clock_hour"].iloc[0] == 0.0                                              # 23:00 UTC = midnight CET
     assert set(cols + WEATHER_COLS) <= set(c.columns)
+
+
+def test_diurnal_harmonics():
+    idx = pd.date_range("2020-03-29 00:00", periods=288 * 2, freq="5min", tz="UTC")     # spans the DST date: UTC is unaffected
+    h = diurnal(idx)
+    assert list(h.columns) == ["sin1", "cos1", "sin2", "cos2"] and h.index.equals(idx)
+    np.testing.assert_allclose(h.iloc[0].to_numpy(), [0, 1, 0, 1], atol=1e-12)              # midnight UTC
+    np.testing.assert_allclose(h.loc["2020-03-29 06:00", ["sin1", "cos1"]].to_numpy(), [1, 0], atol=1e-12)
+    np.testing.assert_allclose(h.iloc[:288].to_numpy(), h.iloc[288:].to_numpy(), atol=1e-12)  # 24-h periodic
+    assert list(diurnal(idx, harmonics=1).columns) == ["sin1", "cos1"]

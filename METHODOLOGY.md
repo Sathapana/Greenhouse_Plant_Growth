@@ -60,6 +60,7 @@ ignored by the others.
 Relative humidity enters X as `logit(Rhair/100)` (bounded at 100 %, strongly left-skewed otherwise; D11, EDA step 3).
 Built by `features.monitored` (X), `features.fit_mask` (rows to fit on) and `features.context` (C: `sun`, `lamps`,
 `regime` per D13, `clock_hour` on the climate computer's clock, actuators, computed light + QC flag, set-points, weather).
+`features.diurnal` gives the UTC-hour harmonics (sin/cos, 1st–2nd) for conditional methods (D21; shared helper, not a protocol change).
 
 ### 2.2 Data splits
 

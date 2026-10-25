@@ -70,6 +70,17 @@ def regime(sun: pd.Series, lamps: pd.Series) -> pd.Series:
     return pd.Series(labels, index=sun.index, name="regime")
 
 
+def diurnal(index: pd.DatetimeIndex, harmonics: int = 2) -> pd.DataFrame:
+    """sin/cos of the UTC hour of day, harmonics 1 … ``harmonics`` (D21; columns ``sin1, cos1, sin2, cos2``). UTC because the
+    diurnal structure follows the sun (structure check EXP-2026-10-25-011); use ``context["clock_hour"]`` for controller
+    schedules."""
+    w = 2 * np.pi * (index.hour + index.minute / 60) / 24
+    cols = {}
+    for k in range(1, harmonics + 1):
+        cols[f"sin{k}"], cols[f"cos{k}"] = np.sin(k * w), np.cos(k * w)
+    return pd.DataFrame(cols, index=index)
+
+
 def context(df: pd.DataFrame, wx: pd.DataFrame) -> pd.DataFrame:
     """Context C for one compartment: ``df`` from ``clean.clean_climate``, ``wx`` from ``clean.clean_weather``."""
     wx = wx.reindex(df.index)
