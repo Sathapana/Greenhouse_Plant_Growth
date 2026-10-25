@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 
 from greenhouse_ad.io import RAW_DIR, load_climate, load_weather
+from greenhouse_ad.physics import humidity_deficit
 
 X_VARS: tuple[str, ...] = ("Tair", "Rhair", "CO2air")
 LED_COLS: tuple[str, ...] = ("int_blue_vip", "int_red_vip", "int_farred_vip", "int_white_vip")
@@ -48,12 +49,6 @@ CO2_SPIKE_LIMIT = 500.0
 GLITCH_WINDOW = 7
 HALO_STEPS = 2
 HUMDEF_LIMIT = 0.5   # g/m³; ≈ 7× the largest rounding residual in the AI compartments (EDA 05)
-
-
-def humidity_deficit(t_air, rh):
-    """Absolute humidity deficit (g/m³): saturation vapour density (Tetens, ideal gas) × (1 − RH/100)."""
-    es = 0.6108 * np.exp(17.27 * t_air / (t_air + 237.3))          # kPa
-    return 1e6 * es / (461.5 * (t_air + 273.15)) * (1 - rh / 100)
 
 
 def to_utc(df: pd.DataFrame, freq: str = "5min") -> pd.DataFrame:

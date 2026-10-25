@@ -19,6 +19,7 @@
 | [EXP-2026-10-24-005](#exp-2026-10-24-005) | 2026-10-24 | EDA step 4 — temporal structure, buffer and resampling | completed | Anomaly memory ≈ 3–4 h; 1-day buffer, keep 5 min; rate metrics need block-bootstrap CIs (D12) |
 | [EXP-2026-10-25-001](#exp-2026-10-25-001) | 2026-10-25 | EDA step 5 — actuator response, regimes, pipe role, open fault questions | completed | Regimes = sun × lamps (D13); pipes = context (D6); 2020-01-08 ramp = measurement fault → `humdef_mismatch` rule (D14); CO₂ spikes = dosing plumes |
 | [EXP-2026-10-25-002](#exp-2026-10-25-002) | 2026-10-25 | EDA step 6 — multivariate structure and Mahalanobis assumptions | completed | Regime models worsen Gaussian calibration; global model near nominal except an end-of-season CO₂ wind-down week (D15) |
+| [EXP-2026-10-25-003](#exp-2026-10-25-003) | 2026-10-25 | EDA step 7 — physics features and disease-risk windows | completed | Physics features redundant with X; RH > 90 % sourced, duration not → risk window RH > 90 % ≥ 4 h proposed (D16) |
 
 ---
 
@@ -944,3 +945,110 @@ Digilog, IUACAAS; every other held-out week 0–4 %. Worst two weeks hold 70–9
 - `notebooks/00_eda/06_multivariate.ipynb`
 - Related: EXP-2026-10-24-004 (regime-conditional bands), EXP-2026-10-24-005 (block-bootstrap CIs),
   EXP-2026-10-25-001 (regimes, D13).
+
+---
+
+<a id="exp-2026-10-25-003"></a>
+## EXP-2026-10-25-003 — EDA step 7: physics features and disease-risk windows
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-003
+status: completed
+tags: [eda, psychrometrics, vpd, dew-point, h4, literature]
+```
+
+### Context
+
+H4 (exploratory) asks whether alarms overlap physics-based disease-risk windows. CLAUDE.md forbids invented domain
+thresholds, so risk windows need literature-sourced limits. Notebook: `notebooks/00_eda/07_physics_features.ipynb`;
+new shared module `src/greenhouse_ad/physics.py` (VPD, dew point, absolute humidity, humidity deficit, `humid_runs`);
+`clean.py` now imports `humidity_deficit` from it (no behaviour change; tests 27 pass).
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4
+Code      : notebook + physics.py; executed end-to-end with jupyter nbconvert --execute --inplace (outputs saved)
+Literature: web search, Crossref, Consensus; two open-access first pages downloaded (Universidade de Évora repository)
+```
+
+### Objective
+
+**Goal:** Derive psychrometric features, decide whether they belong in X, and define H4 risk windows from sourced thresholds.
+
+**Hypotheses:**
+- **H-y** Physics features add information beyond (Tair, Rhair) to the monitored vector.
+- **H-z** Sustained high humidity (the sourced RH > 90 % condition) is rare in a heated, actively controlled glasshouse.
+
+### Operations
+
+1. Literature: searched for Botrytis/grey-mould humidity, duration and VPD thresholds for greenhouse tomato; verified
+   each candidate against an accessible primary text or abstract.
+2. Logged HumDef vs `physics.humidity_deficit`; VPD vs VPD converted from HumDef; Spearman ρ(VPD, logit RH), ρ(dew-point margin, RH).
+3. Quantiles of RH, VPD, dew-point margin; share of rows with RH > 90 % by regime and month.
+4. `humid_runs(RH > 90 %, D)` for D = 1, 2, 4, 6 h (flagged or missing rows break a run): windows, hours, median and
+   longest length, share of days with a window; share of time in windows by split set.
+
+### Results
+
+**Literature (verified first-hand).** RH > 90 % as the grey-mould risk condition (Baptista et al. 2011 *Acta Hort.* 893;
+2012 *Crop Prot.* 32:144–149, abstracts; their duration classes not accessible). NC State Extension (Quesada-Ocampo 2018,
+rev. 2023): 4–6 h of free water suffices for infection; keep RH < 90 %. O'Neill et al. 1997 (*Plant Dis.* 81:36–40):
+VPD < 0.2 kPa was a treatment that did not raise infection incidence. Prenger & Ling (OSU AEX-800) VPD limits 0.2 / 0.43 kPa:
+secondary citations only — not used (TODO).
+
+**Consistency.** max |HumDef logged − computed| 0.071–0.078 g/m³ (unflagged rows); max |VPD − VPD(HumDef)| 0.010–0.011 kPa;
+Spearman ρ(VPD, logit RH) −0.91 … −0.98; ρ(dew-point margin, RH) ≤ −0.998.
+
+**Humidity.** RH > 90 % in 12.1–29.9 % of rows; 82.9–96.4 % of those at night; every month Jan–May. RH p99 93.6–96.6 %.
+
+**Windows (RH > 90 % ≥ D).**
+
+| D | windows per compartment | % of time | days with a window |
+|---|-------------------------|-----------|--------------------|
+| 1 h | 115–268 | 9.3–27.0 | 47–84 % |
+| 2 h | 60–172 | 7.3–25.0 | 31–78 % |
+| 4 h | 34–124 | 5.5–21.7 | 20–69 % |
+| 6 h | 15–76 | 3.1–15.6 | 9–44 % |
+
+Share of time in 4-h windows by set: train 4.7–20.0 %, val 7.0–21.9 %, test 6.8–26.7 %.
+
+### Interpretation
+
+- Physics features are deterministic transforms of (Tair, Rhair): useful to translate alarms into grower units and to
+  define windows, useless as extra monitored variables (Σ̂ would become near-singular without new signal).
+- Only the RH limit is sourced. The duration is not: 4 h is borrowed from the free-water infection period as a proxy,
+  which RH > 90 % does not guarantee. It must be reported with its 1–6 h sensitivity.
+- High humidity is part of normal night operation here, so a detector fitted on these data learns it as normal.
+  H4 can at most show that detectors flag *unusual* humid episodes; there are no disease labels to validate risk.
+
+### Negative Results
+
+- **H-y refuted**: no new information beyond (Tair, Rhair).
+- **H-z refuted**: RH > 90 % is common (up to 30 % of rows; windows ≥ 4 h on 20–69 % of days).
+- Three of four candidate threshold sources could not be used as risk thresholds (duration classes inaccessible; a VPD
+  treatment that did not raise infection; VPD limits only from secondary citations).
+
+### Status & Summary
+
+- **Completed.** Takeaway: X unchanged; physics features for interpretation and H4; risk window = RH > 90 % for ≥ 4 h
+  (proposed **D16**, duration a labelled assumption with 1–6 h sensitivity).
+
+### Next Steps
+
+1. ~~User decision on D16~~ → approved 2026-10-25; constants and `risk_windows` added to `physics.py`.
+2. TODO (literature): obtain Baptista et al. 2012 full text (duration classes) and the Prenger & Ling fact sheet (VPD limits).
+3. EDA step 8 — compartment comparison (pooled vs per compartment; Q5, Q10, Q13).
+
+### References
+
+- `notebooks/00_eda/07_physics_features.ipynb`, `src/greenhouse_ad/physics.py`
+- Baptista F.J., Bailey B.J., Meneses J.F. (2011). Development of a warning system for controlling *Botrytis cinerea* in
+  unheated tomato greenhouses. *Acta Horticulturae* 893:1263–1269. https://rdpc.uevora.pt/bitstream/10174/2825/1/actahort_893_b.pdf
+- Baptista F.J., Bailey B.J., Meneses J.F. (2012). Effect of nocturnal ventilation on the occurrence of *Botrytis cinerea* in
+  Mediterranean unheated tomato greenhouses. *Crop Protection* 32:144–149. https://rdpc.uevora.pt/bitstream/10174/2901/1/JCRP_2012.pdf
+- Quesada-Ocampo L. (2018, rev. 2023). Botrytis gray mold of tomato. NC State Extension. https://content.ces.ncsu.edu/botrytis-gray-mold-of-tomato
+- O'Neill T.M., Shtienberg D., Elad Y. (1997). Effect of some host and microclimate factors on infection of tomato stems by
+  *Botrytis cinerea*. *Plant Disease* 81:36–40. https://doi.org/10.1094/PDIS.1997.81.1.36
+- Related: EXP-2026-10-25-001 (HumDef consistency, `humdef_mismatch`).

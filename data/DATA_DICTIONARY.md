@@ -43,7 +43,7 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 | `Tair` | Air temperature | °C | raw | **X** |
 | `Rhair` | Relative humidity | % | raw | **X** |
 | `CO2air` | CO₂ concentration | ppm | raw | **X** |
-| `HumDef` | Humidity deficit | g/m³ | raw (process computer) | **chk** — = `clean.humidity_deficit(Tair, Rhair)` to rounding (≤ 0.07 g/m³) in the AI compartments; disagreement → `humdef_mismatch` (EDA 05) |
+| `HumDef` | Humidity deficit | g/m³ | raw (process computer) | **chk** — = `physics.humidity_deficit(Tair, Rhair)` to rounding (≤ 0.07 g/m³) in the AI compartments; disagreement → `humdef_mismatch` (EDA 05) |
 | `PipeLow` | Rail-pipe temperature (lower heating circuit) | °C | raw | **C** (EDA 05, Q7: controller output, reacts to Tair) · **0 = circuit off** (27–82 % of rows; next value ≥ 9 °C) |
 | `PipeGrow` | Crop-pipe temperature (growth circuit) | °C | raw | **C** (EDA 05, Q7) · **0 = circuit off** (33–96 % of rows) |
 

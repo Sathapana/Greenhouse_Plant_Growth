@@ -42,7 +42,7 @@ No linter or formatter is configured.
 ## Architecture & workflow rules
 
 - `src/greenhouse_ad/` is the shared pipeline: `io.py`, `clean.py`, `features.py` (X = Tair, `logit_rh`, CO2air; `fit_mask`; `context` = regime, clock, actuators, set-points, weather),
-  `splits.py` (`blocked_split`, `chronological_split`, `wind_down_mask` for the D15 sensitivity check), `metrics.py` (block-bootstrap rate intervals); planned: injection,
+  `splits.py` (`blocked_split`, `chronological_split`, `wind_down_mask` for the D15 sensitivity check), `metrics.py` (block-bootstrap rate intervals), `physics.py` (VPD, dew point, humidity deficit, D16 `risk_windows`); planned: injection,
   detection metrics, detector protocol. `src/greenhouse_ad/detectors/` gets one module per method.
 - Every detector implements the `Detector` protocol in `METHODOLOGY.md` §2.1: `fit`, `score` (higher = more
   anomalous, same index as X), `threshold(alpha)`, and a mandatory `explain` (per-variable contributions).

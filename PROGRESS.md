@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (6/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) |
+| Phase 0 — EDA (`main`) | 🔄 in progress (7/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) |
 | Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask, `context`), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -26,16 +26,17 @@
 - [x] 4 Temporal structure → gap-buffer length, resampling step (D12) — 2026-10-24
 - [x] 5 Actuator response → regime definition sun × lamps (D13); pipes = context (D6); `humdef_mismatch` rule (D14) — 2026-10-25
 - [x] 6 Multivariate structure → Mahalanobis assumption diagnostics; wind-down kept in validation + sensitivity check (D15) — 2026-10-25
-- [ ] 7 Physics features (VPD, dew point) → risk-window definition (literature-sourced)
+- [x] 7 Physics features (VPD, dew point) → `physics.py`; risk window RH > 90 % ≥ 4 h (D16; RH limit sourced, duration a proxy) — 2026-10-25
 - [ ] 8 Compartment comparison → per-compartment vs pooled
 
 ## Next actions
 
-1. ~~User decision: D15~~ → (a) keep block 23 in validation, report calibration also without it (`splits.wind_down_mask`); approved 2026-10-25.
-2. EDA step 7 — physics features (VPD, dew point); risk-window thresholds from literature only.
-3. Shared pipeline still pending before `protocol-v1`: detector protocol (`detectors/base.py`), injection (I1–I5),
+1. ~~User decision: D16~~ → approved 2026-10-25; `physics.RISK_RH`, `RISK_MIN_DURATION`, `RISK_SENSITIVITY`, `risk_windows`.
+2. Literature TODO: full text of Baptista et al. 2012 (duration classes of RH > 90 %) and the Prenger & Ling OSU fact sheet
+   AEX-800 (VPD limits 0.2 / 0.43 kPa, so far only secondary citations).
+3. EDA step 8 — compartment comparison: per-compartment vs pooled (Q5, Q10), start-up phase (Q13).
+4. Shared pipeline still pending before `protocol-v1`: detector protocol (`detectors/base.py`), injection (I1–I5),
    detection metrics (event recall, PR-AUC, delay, attribution).
-4. Q13 (start-up phase) and Q5/Q10 (pooled vs per compartment) — EDA step 8.
 5. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
@@ -57,6 +58,7 @@
 | D13 | 2026-10-25 | Regimes = **sun × lamps** (night, night+lamps, day, day+lamps); sun = `Iglob` > 10 W/m², lamps = `AssimLight` > 0. Vents, heating and screens are context for residual models, not regime labels | EDA 05: explains a median 63 / 27 / 21 % of Tair / logit RH / CO₂ variance (hour of day: 61 / 33 / 29 % with 24 classes); within-regime correlations change sign; both variables exogenous or scheduled, while vents/pipes react to X in the same 5-min step (conditioning on them would condition on the anomaly) | Sun only (misses CO₂/dosing); lamps only (misses Tair/RH); add heating/vents/blackout (feedback); hour of day (24 classes, same information for Tair); GMM-discovered regimes (kept as variant (b) of branch 05) |
 | D14 | 2026-10-25 | New hard-fault QC reason `humdef_mismatch`: \|HumDef − `humidity_deficit`(Tair, Rhair)\| > 0.5 g/m³ → Tair and Rhair flagged (+ halo). Implemented in `clean.py` | HumDef is computed by the process computer from its own T/RH; it matches the logged values to rounding (≤ 0.07 g/m³) in all AI compartments. Disagreement = logged values are not what the controller saw. Catches Q11 (2020-01-08) and 2019-12-16; Reference real-fault events 6 → 7, rows 43 → 109; no flags elsewhere | Linear-ramp rule (fits only this one event); leave Q11 unflagged (it would contaminate fitting and miss a real fault in the test set) |
 | D15 | 2026-10-25 | **Keep** the final partial block (block 23, 2020-05-24 23:00 → 05-29 UTC, end-of-season CO₂ wind-down) in validation — no split change. Every method also reports calibration **without** it as a sensitivity check (`splits.wind_down_mask`) | EDA 06: four teams cut CO₂ enrichment in the last 1–2 weeks (daytime CO₂ 600–800 → ≈ 400–470 ppm); block 23 has 7.6–36.7 % exceedance at α = 1 % vs 0–4 % elsewhere and inflates empirical 99 % thresholds up to 1.9× χ²₃; without it the global model is near nominal (0.42–1.23 %). Keeping it is honest about deployment (strategies do change); the sensitivity check keeps the effect visible instead of hiding it | Separate `end` role excluded from validation (proposed, not chosen); per-compartment cut-off from the first CO₂ set-point drop; end the dataset on 15 May |
+| D16 | 2026-10-25 | H4 risk window = a run of **RH > 90 %** lasting **≥ 4 h** (unflagged rows; a missing or flagged row breaks the run; `physics.risk_windows`); always reported with sensitivity D = 1, 2, 6 h. VPD-based windows: TODO until a primary source is verified | RH > 90 %: Baptista et al. 2011/2012 (grey-mould risk levels for greenhouse tomato defined by duration of RH > 90 %) and NC State Extension (keep RH < 90 %). 4 h: lower bound of the 4–6 h free-water infection period (NC State) — a labelled proxy, since RH > 90 % does not imply free water and Baptista's duration classes could not be read. EDA 07: windows on 20–69 % of days, 5.5–21.7 % of time, present in every split set | VPD < 0.2 / < 0.43 kPa (Prenger & Ling; only secondary citations); D = 6 h (upper bound; 3–8× fewer windows than 1 h); no duration (any RH > 90 % row) |
 
 ## Open questions (to be answered by EDA)
 
@@ -132,3 +134,9 @@
   Empirical validation thresholds unstable at 0.1 %; χ²₃ does as well. Lab book: EXP-2026-10-25-002.
 - **D15 decided: keep** block 23 in validation (option a); `splits.WIND_DOWN_BLOCK` / `wind_down_mask` added for the
   with/without sensitivity check (tests 24 pass). Notebook 06 corrected: training ends 23 May (24 May is buffer).
+- **EDA step 7 done** (`07_physics_features.ipynb`, new `src/greenhouse_ad/physics.py`: VPD, dew point, absolute humidity,
+  humidity deficit, `humid_runs`; `clean.py` imports `humidity_deficit` from it; tests 27 pass). Physics features are
+  deterministic in (Tair, Rhair) → X unchanged. Literature checked first-hand: RH > 90 % is sourced (Baptista et al. 2011/2012,
+  NC State); duration classes and VPD limits are not → D16 proposed (RH > 90 % ≥ 4 h, sensitivity 1–6 h). RH > 90 % in 12–30 % of
+  rows, mostly at night: humid nights are normal operation, so H4 can only show whether detectors flag *unusual* humid
+  episodes. D16 approved (constants + `risk_windows` in `physics.py`, tests 28 pass). Lab book: EXP-2026-10-25-003.

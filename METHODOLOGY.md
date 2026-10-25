@@ -139,9 +139,12 @@ Saturation vapour pressure (Tetens form, T in °C, result in kPa):
 
 $$e_s(T) = 0.6108 \exp\!\left(\frac{17.27\,T}{T + 237.3}\right), \qquad \mathrm{VPD} = e_s(T)\left(1 - \frac{RH}{100}\right)$$
 
-Dew point via the Magnus formula; dew-point margin = T_air − T_dew.
-Disease-risk thresholds on VPD / RH / duration: **to be sourced from horticultural literature
-(TODO — not yet verified)**, not invented.
+Dew point via the Magnus formula; dew-point margin = T_air − T_dew. Implemented in `greenhouse_ad.physics` (EDA step 7);
+these features are deterministic in (Tair, Rhair) and are **not** added to X — they serve interpretation and H4.
+Disease-risk thresholds (EDA step 7, checked first-hand 2026-10-25): **RH > 90 %** is sourced (Baptista et al. 2011, 2012;
+NC State Extension); a sourced duration and any VPD limit are **not yet verified** (TODO).
+**Risk window (D16):** RH > 90 % sustained ≥ 4 h on unflagged rows (`physics.risk_windows`) — the 4 h is a labelled proxy
+(lower bound of the 4–6 h free-water infection period); results are always also reported for 1, 2 and 6 h.
 
 ## 4. Method specifications (one per branch)
 
