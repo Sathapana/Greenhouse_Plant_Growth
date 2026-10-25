@@ -31,6 +31,7 @@
 | [EXP-2026-10-25-012](#exp-2026-10-25-012) | 2026-10-25 | Method 05 — regime-conditional models | completed | Regime-only (primary Ra) catches I5 but 1.9× nominal; context regression Rc calibrated (0.84 %), 7/7 real faults, I5 + in-band I2 (+0.09 vs M), best attribution |
 | [EXP-2026-10-25-013](#exp-2026-10-25-013) | 2026-10-25 | Method 06 — residual-based detectors (VARX, Kalman) | completed | VARX calibrated (0.92 %), wind-down-robust, but a change detector (interior excess ≈ 0; χ² 4.6 %); static S with set-points best PR-AUC so far; D22 interior check, shared tail fix |
 | [EXP-2026-10-25-014](#exp-2026-10-25-014) | 2026-10-25 | Method 07 — multivariate control charts (MEWMA, MCUSUM) | completed | MEWMA on S: best I3/I4 so far (interior +0.09 / +0.32 vs S), ≈ 1 notification/week; misses spikes and short faults; E-0.2 best compromise; MCUSUM on S never resets |
+| [EXP-2026-10-25-015](#exp-2026-10-25-015) | 2026-10-25 | Method 08 — black-box benchmarks (Isolation Forest, LOF, autoencoder) | completed | White-box better: IF-C 0/7 real faults, PR-AUC 0.20; best benchmark AE-C wins only I4 vs S (+0.08), below E-0.2 there |
 
 ---
 
@@ -2096,3 +2097,91 @@ length, notifications per day, ARL₀; paired interior and harness comparisons (
   chart. *Technometrics* 34(1), 46–53.
 - Crosier, R. B. (1988). Multivariate generalizations of cumulative sum quality-control schemes. *Technometrics* 30(3), 291–303.
 - Related: EXP-2026-10-25-013 (method 06), EXP-2026-10-25-011 (structure check).
+
+---
+
+<a id="exp-2026-10-25-015"></a>
+## EXP-2026-10-25-015 — Method 08: black-box benchmarks (Isolation Forest, LOF, autoencoder)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-015
+status: completed
+protocol: protocol-v1
+branch: method/08-benchmarks (commit bbb9ac8; merged into main via PR #8, d3a1473)
+tags: [method-08, benchmarks, isolation-forest, lof, autoencoder, white-box-vs-black-box]
+```
+
+### Context
+
+Last method branch (`METHODOLOGY.md` §4.8): black-box detectors as a benchmark for the white-box methods, not as production
+candidates. White-box references from methods 02, 06, 07. Full results: `reports/benchmarks/RESULTS.md`; notebook
+`notebooks/08_benchmarks/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1
+Seeds     : injection copy_seed base 0; bootstrap seed 0; model random_state 0
+```
+
+### Objective
+
+**Goal:** Are the white-box methods competitive with standard black-box anomaly detectors given the same information?
+
+**Hypotheses:**
+- **H-bi** The primary Isolation Forest on X + context detects the injected and real faults at least as well as the static residual
+  S (paired interior excess ≥ 0).
+- **H-bj** The best black-box benchmark beats the best white-box model on at least one anomaly type.
+- **H-bk** Validation-tail thresholds (§4.8) are calibrated on clean test data.
+
+### Operations
+
+`benchmarks.py`: Isolation Forest (200 trees), LOF (novelty, k = 20, 10,000-row training subsample), dense autoencoder (MLP
+32–4–32, tanh, early stopping; D² of the X reconstruction error) on X + `residual_based.exog` (22 context columns), standardised;
+−log10 validation- or training-tail scores; RBC on the autoencoder error, occlusion contributions for IF/LOF. Variants **IF-C**
+(**primary, declared before evaluation**), IF-X, LOF-C, AE-C, IF-C-tr; S, E-0.2, M re-run on the same injections. `evaluate_all`
+over six compartments incl. D22; paired comparisons (2000 bootstrap resamples of events); one-row summary per detector.
+
+### Results
+
+- **Calibration (α = 1 %, test):** IF-C 0.77 %, IF-X 0.39 %, LOF-C 0.42 %, AE-C 0.76 %, IF-C-tr 1.01 %; validation 0.98 % by
+  construction (0.28–0.56 % without the wind-down block).
+- **Real faults:** AE-C 7/7, LOF-C 4/7, IF-X 2/7, IF-C and IF-C-tr 0/7 (S, E-0.2 7/7; M 6/7).
+- **Type means (I1 excess; I2–I5 interior excess):** IF-C 0.01 / 0.02 / 0.00 / 0.06 / 0.00; AE-C 0.71 / 0.13 / 0.09 / 0.47 /
+  0.14; S 0.85 / 0.42 / 0.15 / 0.38 / 0.51; E-0.2 0.42 / 0.41 / 0.24 / 0.65 / 0.51.
+- **Mean PR-AUC:** S 0.58, AE-C 0.51, E-0.2 0.45, M 0.43, LOF-C 0.36, IF-X 0.31, IF-C 0.20.
+- **Paired AE-C − S:** I4 +0.08 (0.02–0.16); I1 −0.14, in-band I2 −0.22, I3 −0.06, I5 −0.36 (all CIs below 0). IF-C − S: −0.14 …
+  −0.84 on every type.
+- **Attribution top-1:** LOF-C 0.92 (285 events), E-0.2 0.91, AE-C 0.89, S 0.86, IF-C 0.56 (120).
+
+### Interpretation
+
+- The signal lies in the conditional structure (X given regime, weather, set-points). Residual models encode it; Isolation
+  Forest and LOF in the joint 25-dimensional space spend their capacity on context dimensions; Isolation Forest additionally
+  saturates beyond the training range. The autoencoder recovers part of the structure through its shared code.
+- White-box detectors deliver the explanation by construction; the benchmarks need a proxy (occlusion) or a residual.
+
+### Negative Results
+
+- **H-bi refuted:** IF-C below S on every type (0/7 real faults).
+- **H-bj refuted:** the best benchmark (AE-C) wins against S only on I4 (+0.08) and is below the best white-box model on every type
+  (I4: E-0.2 0.65 vs 0.47).
+- **H-bk refuted:** validation-tail thresholds are conservative on test (wind-down, D15).
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #8, branch kept). All eight method branches are merged; the white-box methods are better
+  than the black-box benchmarks on these data.
+
+### Next Steps
+
+1. Final comparison on `main` (D5): all detectors under one table, pooled metrics with CIs; candidate combined detectors.
+2. Revisit PROJECT.md hypotheses H1–H4 with the branch results.
+
+### References
+
+- Branch `method/08-benchmarks`: `reports/benchmarks/RESULTS.md`, `notebooks/08_benchmarks/01_evaluation.ipynb`
+- Liu, F. T., Ting, K. M. & Zhou, Z.-H. (2008). Isolation forest. *Proc. IEEE ICDM*, 413–422.
+- Breunig, M. M., Kriegel, H.-P., Ng, R. T. & Sander, J. (2000). LOF: identifying density-based local outliers. *Proc. ACM SIGMOD*, 93–104.
+- Related: EXP-2026-10-25-013 (method 06), EXP-2026-10-25-014 (method 07).

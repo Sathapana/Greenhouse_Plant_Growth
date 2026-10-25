@@ -16,7 +16,7 @@
 | `method/05-regime-conditional` | ✅ merged into `main` (PR #5) | `protocol-v1` | Primary Ra (per-regime Gaussian, empirical tail): I5 excess 0.40 but test 1.91 % at α = 1 % (regime-only does not restore calibration). Context regression Rc (regime + diurnal + weather): calibrated 0.84 %, real faults 7/7, I5 excess 0.20, in-band I2 +0.09 vs M, attribution 0.90 → best so far. GMM 19–24 comp., 2.5 % (EXP-2026-10-25-012) |
 | `method/06-residual-based` | ✅ merged into `main` (PR #6) | `protocol-v1` | Primary VARX(6) calibrated (test 0.92 % at α = 1 %), unaffected by wind-down; χ² 4.6 % (tails, not dependence); a change detector — I2–I5 recall from injection edges (interior excess ≈ 0) → D22. Static S with set-points: best PR-AUC so far, in-band I2 +0.12 and I5 +0.25 vs Rc, 1.23 % (EXP-2026-10-25-013) |
 | `method/07-mewma` | ✅ merged into `main` (PR #7) | `protocol-v1` | Primary E (MEWMA λ = 0.05 on S): interior I3 0.24 / I4 0.70 — best persistent-fault detection (vs S +0.09 / +0.32); 0.19 notifications/day; test 1.31 %, validation 4.4 % with wind-down; spikes and short faults missed (4/7). E-0.2: 1.07 %, 7/7, best PR-AUC on I2/I3/I5. Textbook Σ_Z off by 10³–10⁵; MCUSUM on S never resets (EXP-2026-10-25-014) |
-| `method/08-benchmarks` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/08-benchmarks` | ✅ merged into `main` (PR #8) | `protocol-v1` | White-box methods better: primary IF-C nearly blind (0/7 real faults, PR-AUC 0.20); best benchmark AE-C 7/7, PR-AUC 0.51, wins only I4 vs S (+0.08) and is below E-0.2 there; S best mean PR-AUC 0.58 (EXP-2026-10-25-015) |
 
 ### EDA checklist (`METHODOLOGY.md` §3)
 
@@ -51,8 +51,8 @@
     detector; S (static + set-points) = best state detector; D22 interior check and `greenhouse_ad.tails` added on `main`.
 11. ~~`method/07-mewma`~~ → evaluated 2026-10-25 (EXP-2026-10-25-014); merged into `main` via PR #7 (D5). MEWMA on S = best
     persistent-fault detector; E-0.2 best compromise.
-12. `method/08-benchmarks`: merge `main` into the branch first; Isolation Forest, LOF, dense autoencoder (§4.8); empirical
-    thresholds; contributions where possible; report the D22 interior metric.
+12. ~~`method/08-benchmarks`~~ → evaluated 2026-10-25 (EXP-2026-10-25-015); merged into `main` via PR #8 (D5). White-box
+    methods better than the black-box benchmarks. **All eight method branches merged.**
 13. Final comparison on `main` (D5): all detectors, pooled metrics; candidate combined detectors (S or V + a chart on S).
 14. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
 15. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
@@ -230,3 +230,7 @@
   0.01, validation tail), MCUSUM on S and on VARX innovations. Σ_Z estimated (textbook off by 10³–10⁵). E: interior I3 0.24 / I4 0.70,
   paired vs S +0.09 / +0.32; ARL₀ ≈ 7 days; test 1.31 %, validation 4.4 % with wind-down; real faults 4/7. E-0.2: 1.07 %, 7/7, best
   PR-AUC on I2/I3/I5. MCUSUM on S unusable (38–73 %). Lab book: EXP-2026-10-25-014.
+- **Method 08 evaluated and merged** (branch commit `bbb9ac8`; PR #8, merge commit `d3a1473`): Isolation Forest (primary, X +
+  context), IF on X, LOF, dense autoencoder; validation-tail thresholds (conservative on test, 0.39–0.77 %). IF-C 0/7 real faults,
+  interior excess ≈ 0, PR-AUC 0.20; AE-C 7/7, PR-AUC 0.51, beats S only on I4 (+0.08, CI 0.02–0.16). §4.8 answer: the white-box
+  methods are better. All eight branches merged. Lab book: EXP-2026-10-25-015.
