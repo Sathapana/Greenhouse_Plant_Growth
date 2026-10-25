@@ -14,7 +14,7 @@
 | `method/03-robust-mcd` | ✅ merged into `main` (PR #3) | `protocol-v1` | Negative: MCD drops 10–16 % of training rows, concentrated in day regime / midday / spring (normal is a mixture, not contaminated); R75 test 0.57–5.59 % at α = 1 % (mean 2.5 %), R50 9.2 %; in-band I2 excess vs M +0.03 (CI −0.01–0.07); real faults 6/7 (EXP-2026-10-25-008) |
 | `method/04-pca-mspc` | ✅ merged into `main` (PR #4) | `protocol-v1` | H3 not supported: PRESS selects k = 1 (no low-dim. structure); calibrated (test mean 0.51 %); P\* detects less than M (in-band I2 excess −0.07 vs M), P2 ≈ M; SPE does not single out I2; attribution 0.75 vs M 0.86; SPE unattributable at k = p − 1 (EXP-2026-10-25-010) |
 | `method/05-regime-conditional` | ✅ merged into `main` (PR #5) | `protocol-v1` | Primary Ra (per-regime Gaussian, empirical tail): I5 excess 0.40 but test 1.91 % at α = 1 % (regime-only does not restore calibration). Context regression Rc (regime + diurnal + weather): calibrated 0.84 %, real faults 7/7, I5 excess 0.20, in-band I2 +0.09 vs M, attribution 0.90 → best so far. GMM 19–24 comp., 2.5 % (EXP-2026-10-25-012) |
-| `method/06-residual-based` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/06-residual-based` | ✅ merged into `main` (PR #6) | `protocol-v1` | Primary VARX(6) calibrated (test 0.92 % at α = 1 %), unaffected by wind-down; χ² 4.6 % (tails, not dependence); a change detector — I2–I5 recall from injection edges (interior excess ≈ 0) → D22. Static S with set-points: best PR-AUC so far, in-band I2 +0.12 and I5 +0.25 vs Rc, 1.23 % (EXP-2026-10-25-013) |
 | `method/07-mewma` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/08-benchmarks` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 
@@ -47,10 +47,12 @@
    merged into branches 05–08.
 9. ~~`method/05-regime-conditional`~~ → evaluated 2026-10-25 (EXP-2026-10-25-012); merged into `main` via PR #5 (D5). Primary Ra
    not calibrated; context regression Rc calibrated and best so far.
-10. `method/06-residual-based`: merge `main` into the branch first (it has `features.diurnal` but not methods 01–05); start
-    from Rc — add set-points and dynamics (VARX / Kalman), empirical training-residual tail; targets I3 and slow I4.
-11. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-12. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+10. ~~`method/06-residual-based`~~ → evaluated 2026-10-25 (EXP-2026-10-25-013); merged into `main` via PR #6 (D5). VARX = change
+    detector; S (static + set-points) = best state detector; D22 interior check and `greenhouse_ad.tails` added on `main`.
+11. `method/07-mewma`: merge `main` into the branch first; MEWMA / MCUSUM on the static residual S; targets I3, I4, delay; report
+    the D22 interior recall.
+12. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+13. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -217,3 +219,7 @@
 - **D22 approved (option a):** supplementary interior check in the harness (`metrics.interior_detection`, `INTERIOR_EDGE` 15 min;
   `evaluate` events/summary columns) + tests (72 pass); `METHODOLOGY.md` §2.4 note. Verified on Reference with M: recall and null
   unchanged, interior NaN for I1. Shared code, not a protocol change → no tag bump.
+- **Method 06 evaluated and merged** (branch commit `c1788e5`; PR #6, merge commit `fc8781f`): VARX(6) (primary), V-χ², Kalman
+  local level, static S with set-points. V calibrated (0.92 %), wind-down-robust, 2.3 notifications/day; V-χ² 4.6 %. Boundary check:
+  V/K detect injection edges (interior excess ≈ 0), S/Rc the anomalous state → D22. S: best PR-AUC so far; vs Rc in-band I2 +0.12,
+  I5 +0.25. Lab book: EXP-2026-10-25-013.

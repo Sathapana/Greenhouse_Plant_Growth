@@ -29,6 +29,7 @@
 | [EXP-2026-10-25-010](#exp-2026-10-25-010) | 2026-10-25 | Method 04 — PCA-MSPC (T² and SPE; test of H3) | completed | H3 not supported: SPE does not isolate breaks, attribution 0.75 vs 0.86 (M); PRESS-k = 1 detects less than M; k = 2 ≈ M |
 | [EXP-2026-10-25-011](#exp-2026-10-25-011) | 2026-10-25 | Structure check — which context narrows the day/season structure? | completed | Existing context (regime, diurnal, weather, set-points) removes it; new season features add nothing; conditioned residuals heavy-tailed (χ² 2.4–3.7 % at 1 %) → `features.diurnal` (D21) |
 | [EXP-2026-10-25-012](#exp-2026-10-25-012) | 2026-10-25 | Method 05 — regime-conditional models | completed | Regime-only (primary Ra) catches I5 but 1.9× nominal; context regression Rc calibrated (0.84 %), 7/7 real faults, I5 + in-band I2 (+0.09 vs M), best attribution |
+| [EXP-2026-10-25-013](#exp-2026-10-25-013) | 2026-10-25 | Method 06 — residual-based detectors (VARX, Kalman) | completed | VARX calibrated (0.92 %), wind-down-robust, but a change detector (interior excess ≈ 0; χ² 4.6 %); static S with set-points best PR-AUC so far; D22 interior check, shared tail fix |
 
 ---
 
@@ -1902,3 +1903,98 @@ I2 comparisons (2000 bootstrap resamples of events).
 - Alcalá, C. F. & Qin, S. J. (2009). Reconstruction-based contribution for process monitoring. *Automatica* 45(7), 1593–1600.
 - Related: EXP-2026-10-25-002 (EDA 06), EXP-2026-10-25-006 (method 01), EXP-2026-10-25-007 (method 02), EXP-2026-10-25-011
   (structure check).
+
+---
+
+<a id="exp-2026-10-25-013"></a>
+## EXP-2026-10-25-013 — Method 06: residual-based detectors (VARX, Kalman)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-013
+status: completed
+protocol: protocol-v1
+branch: method/06-residual-based (commit c1788e5; merged into main via PR #6, fc8781f)
+tags: [method-06, varx, kalman, innovations, whitening, setpoints, interior-check, d22]
+```
+
+### Context
+
+Sixth method under the frozen protocol (`METHODOLOGY.md` §4.6). Method 05 (EXP-2026-10-25-012) left the context regression Rc as
+the calibrated reference and named I3 / slow I4 as the remaining targets; EXP-2026-10-25-011 found that set-points carry most of
+the CO₂ structure. Full results: `reports/residual-based/RESULTS.md`; notebook `notebooks/06_residual-based/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · statsmodels 0.15.0
+Seeds     : injection copy_seed base 0; bootstrap seed 0
+```
+
+### Objective
+
+**Goal:** Does modelling the dynamics (VARX, Kalman) whiten the residuals and fix the false-alarm inflation (§4.6), and does it
+catch I3 and slow I4?
+
+**Hypotheses:**
+- **H-ba** (§4.6) Whitened one-step innovations make the χ²₃ threshold valid (V-χ² calibrated).
+- **H-bb** The primary VARX with an empirical tail is calibrated on clean test data.
+- **H-bc** Dynamic residuals detect I3 and I4 better than the static Rc (paired excess > 0).
+- **H-bd** (added after the harness run, tested before conclusions) VARX detections of I2–I5 reflect the anomalous state, not the
+  edges of the injected events (interior excess > 0).
+
+### Operations
+
+`residual_based.py`: **V** (VARX(p), exogenous = Rc design + 11 set-points, p ∈ {1, 2, 3, 6, 12} by BIC, empirical training tail;
+**primary, declared before evaluation**), V-χ², K (steady-state Kalman local level on the static residual, MLE variances via
+`statsmodels`), S (static residual with set-points); Rc and M re-run on the same injections. `evaluate_all` over six compartments,
+α = 1 % and 0.1 %; ACF, Mardia, alarm-run lengths; paired comparisons; boundary check per event (onset, end jump, interior
+[start + 15 min, end − 15 min] vs the same windows on clean data). During the run `scipy.stats.chi2.logsf` returned −inf for
+D² > ≈ 1400 → shared fix `greenhouse_ad.tails` (main `53270ae`); the interior check became a harness metric (D22, main `b0477db`);
+the notebook was re-run on the shared code and reproduced every earlier output.
+
+### Results
+
+- **Models:** BIC selects VARX(6) everywhere; Kalman gains 0.64–1.00 (≈ first differencing). Lag-1 ACF of the Tair residual
+  0.96 (Rc) / 0.91 (S) → 0.11 (V); innovations Mardia b₂ 58–65.
+- **Calibration (α = 1 %, test):** V 0.52–1.38 % (mean 0.92 %), validation 1.02 % with / 0.82 % without the wind-down block;
+  K 1.12 %; S 1.23 %; Rc 0.84 %; **V-χ² 4.59 %**.
+- **Clustering:** mean alarm run 1.19 rows (V) vs 1.86 (Rc); 2.27 vs 0.93 notifications per day.
+- **Real faults:** S, Rc, V-χ² 7/7; V, K 6/7.
+- **Harness recall V:** I1 2σ 0.99, I2 0.74–0.97, I5 0.97–0.98 (median delay 0 min); PR-AUC I2 0.12–0.17, I5 0.07–0.09.
+- **Boundary check:** V onset alarms I2 70 %, I5 83 %; end-jump-only I3 31 %, I4 22 %; interior excess V +0.02 / −0.06 / +0.04 /
+  −0.01 (I2 / I3 / I4 / I5), K ≈ 0; S +0.42 / +0.15 / +0.38 / +0.51; Rc +0.26 / +0.10 / +0.47 / +0.17 (harness D22 columns identical).
+- **S:** best point-wise PR-AUC so far except I1 3σ / 6σ (I2 2σ 0.64, I3 12 h 0.66, I4 4σ 0.92, I5 0.45 / 0.51); paired excess vs
+  Rc in-band I2 +0.12 (0.08–0.18), I3 +0.04 (0.01–0.08), I5 +0.25 (0.17–0.34), I4 −0.11 (higher null).
+- **Attribution top-1:** Rc 0.90, V 0.87, S 0.86, M 0.86, K 0.82.
+
+### Interpretation
+
+- One-step innovations are change detectors: calibrated, immune to slow level changes (wind-down), immediate on jumps — and blind
+  to a persistent state once it has started (the lags or the adaptive level follow it). Their harness recall on I2–I5 is an
+  artefact of injection edges, now exposed by the D22 interior metric.
+- The χ² failure is a tail property: whitening fixes dependence, not shape.
+- Set-points, not dynamics, are the gain of this branch (S).
+
+### Negative Results
+
+- **H-ba refuted:** V-χ² 4.6 % at nominal 1 %.
+- **H-bb confirmed:** V 0.92 %.
+- **H-bc refuted** for V and K (interior excess ≈ 0 on I3/I4; I4 excess −0.21 vs Rc at the harness level); S improves I3 slightly.
+- **H-bd refuted:** V's I2–I5 detections are edge effects.
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #6, branch kept). Shared outcomes: `greenhouse_ad.tails` (underflow fix) and the D22
+  interior check. Best state detector so far: S; best change detector: V.
+
+### Next Steps
+
+1. `method/07-mewma`: charts on the static residual S (accumulate persistent offsets); targets I3, I4, delay; report interior recall.
+2. Final comparison: consider S (state) + V (change) as a combined detector.
+
+### References
+
+- Branch `method/06-residual-based`: `reports/residual-based/RESULTS.md`, `notebooks/06_residual-based/01_evaluation.ipynb`
+- Durbin, J. & Koopman, S. J. (2012). *Time Series Analysis by State Space Methods*, 2nd ed. Oxford University Press (local level model).
+- Related: EXP-2026-10-25-011 (structure check), EXP-2026-10-25-012 (method 05).
