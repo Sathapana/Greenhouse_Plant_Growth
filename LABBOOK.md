@@ -25,6 +25,7 @@
 | [EXP-2026-10-25-006](#exp-2026-10-25-006) | 2026-10-25 | Method 01 — univariate bands (baseline for H1) | completed | Primary G calibrated (test 0.45–0.88 % at 1 %); in-band I2 at chance (H1 premise); regime bands ≈ 3× over nominal |
 | [EXP-2026-10-25-007](#exp-2026-10-25-007) | 2026-10-25 | Method 02 — global Mahalanobis distance (multivariate contrast for H1) | completed | Calibrated, conservative (test 0.29–1.07 % at 1 %); in-band I2 0.19 vs univariate 0.08 (H1, small effect); H2 not supported |
 | [EXP-2026-10-25-008](#exp-2026-10-25-008) | 2026-10-25 | Method 03 — robust Mahalanobis distance (MCD) | completed | Negative: MCD rejects sunny spring days (normal is a mixture, not contaminated); R75 2.5× nominal; no excess-recall gain over M |
+| [EXP-2026-10-25-009](#exp-2026-10-25-009) | 2026-10-25 | Training-data check — Automatoes week rejected by the MCD | completed | Not a fault: CO₂ set-point trial at 1000 ppm (01-21 → 01-27); kept in training (D20) |
 
 ---
 
@@ -1528,3 +1529,86 @@ Paired in-band I2 comparison (2000 bootstrap resamples of events).
 - Rousseeuw, P. J. & Van Driessen, K. (1999). A fast algorithm for the minimum covariance determinant estimator. *Technometrics* 41(3), 212–223.
 - Croux, C. & Haesbroeck, G. (1999). Influence function and efficiency of the MCD scatter matrix estimator. *J. Multivariate Analysis* 71(2), 161–190.
 - Related: EXP-2026-10-25-002 (EDA 06), EXP-2026-10-25-007 (method 02).
+
+---
+
+<a id="exp-2026-10-25-009"></a>
+## EXP-2026-10-25-009 — Training-data check: Automatoes week rejected by the MCD
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-009
+status: completed
+protocol: protocol-v1
+branch: main
+tags: [data-check, automatoes, co2, strategy, fit-mask]
+```
+
+### Context
+
+Method 03 (EXP-2026-10-25-008) found that the reweighted MCD drops 51 % of the Automatoes training rows in block 5
+(2020-01-19 23:00 → 01-26 23:00 UTC), against ≤ 14 % in every other winter block. A fault missed by the QC rules would contaminate
+fitting and be missing from the real-fault test set (D7, D9), so the week was checked before starting method 04. Notebook:
+`notebooks/00_protocol/02_automatoes_co2_week.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1
+Seeds     : FastMCD random_state 0; bootstrap seed 0
+```
+
+### Objective
+
+**Goal:** Decide whether the rejected rows are a measurement fault or real operation, and whether they should stay in fitting.
+
+**Hypotheses:**
+- **H-ap** The rejected rows are a sensor/logging fault not caught by the QC rules (prediction: CO₂ departs from its set-point,
+  or other variables / HumDef disagree, or a QC flag nearby).
+- **H-aq** (alternative) They are a deliberate strategy change (prediction: a set-point change explains them, measured values
+  track it, other compartments unchanged).
+
+### Operations
+
+QC reasons in the block (`clean.qc_reasons`); R75 and classical M scores and RBC contributions over 2020-01-14 → 02-02 (all rows);
+requested (`co2_sp`) and realised (`co2_vip`) CO₂ set-points, dosing, vents and heating set-point per day; CO2air − co2_vip with
+vents closed before / during / after; daily CO₂ of all six compartments; classical M refitted without the episode rows
+(test and validation-without-wind-down rate at α = 1 %).
+
+### Results
+
+- **QC:** no flag on X in the block (12 `led_nan_artifact` rows on computed lamp PAR only).
+- **Strategy log:** `co2_sp` raised from 700 to 1000 ppm, 2020-01-21 12:30 → 01-27 14:05 UTC, 4–17 h/day — the only sustained
+  ≥ 1000 ppm period in winter (December: one 6-h day; April–May ≤ 8 h/day). `co2_vip` daily mean 660–718 ppm (before 449–518).
+- **Measured CO₂ tracks the set-point:** median CO2air − co2_vip with vents closed 42 ppm during, 42 before, 52 after; hourly
+  means 954–1068 ppm during the set-point hours; dosing continues; other compartments unchanged.
+- **What the MCD rejects:** CO₂ only (top RBC variable CO₂ in 974 of 982 outlying rows; mean robust z CO₂ +3.1, Tair +0.03,
+  logit RH −0.06). Classical M: 1–7 % of rows beyond χ²₃(0.975) per day vs 43–71 % for R75.
+- **Effect on fitting (classical M):** episode = 1,747 of 23,282 training rows (7.5 %); without it σ(CO₂) 156 → 138 ppm,
+  det Σ̂ × 0.79, test rate at α = 1 % 0.57 → 1.16 % (CI 0.33–2.11 %); validation without wind-down 2.13 → 2.54 %.
+
+### Interpretation
+
+- A one-week CO₂-enrichment trial by the Automatoes team: real, controlled operation, invisible to the QC rules by design (they
+  target measurement faults) and correctly ignored by the classical model.
+- It is another instance of strategy-driven non-stationarity (like the D15 wind-down): normal operation includes deliberate
+  set-point changes. Models conditioned on set-points (branch 06) should absorb it; static models see it as spread.
+
+### Negative Results
+
+- **H-ap refuted:** no fault signature — values track the set-point with the usual offset, no QC flag, no other variable affected.
+- **H-aq confirmed.**
+
+### Status & Summary
+
+- **Completed.** The week is a CO₂-enrichment trial, not a fault. Recommendation: keep it in training, no protocol change —
+  **D20**, approved 2026-10-25. Recorded in `DATA_DICTIONARY.md` §7 (not flagged).
+
+### Next Steps
+
+1. `method/04-pca-mspc` (D20 approved: no protocol change, methods 01–03 stand).
+
+### References
+
+- `notebooks/00_protocol/02_automatoes_co2_week.ipynb`
+- Related: EXP-2026-10-25-008 (method 03), EXP-2026-10-25-002 (EDA 06, D15), EXP-2026-10-24-003 (EDA 02, QC rules).

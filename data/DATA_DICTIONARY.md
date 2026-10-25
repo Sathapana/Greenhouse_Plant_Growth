@@ -121,6 +121,9 @@ variable gets a reason (`qc_reasons`) and a boolean `qc_<var>` (`add_qc_flags`).
 - `CO2air < 300 ppm` above 0 — crop uptake with closed vents and no dosing (Digilog May, ≥ 257 ppm; Reference 1 Feb ≈ 290 ppm).
 - `Tair > 35 °C` — May strategy under strong sun with a ≈ 35 °C vent set-point; no abnormal steps.
 - Large monotone Tair steps — e.g. Reference drops ≈ 10 °C every evening at 18:05 (scheduled), vent openings.
+- Automatoes CO₂ ≈ 950–1070 ppm, 2020-01-21 12:30 → 01-27 14:05 UTC — CO₂-enrichment trial: requested set-point `co2_sp`
+  raised 700 → 1000 ppm, CO2air tracks `co2_vip` with the usual offset; rejected as outlying by the robust MCD (method 03), not
+  a fault (`notebooks/00_protocol/02_automatoes_co2_week.ipynb`, D20).
 
 **Real-fault events (Reference only):** 7 events, 109 rows incl. halo, 2019-12-16 → 2020-01-31 (UTC; EDA 05, with `humdef_mismatch`):
 12-16 10:55–11:15 (HumDef mismatch), 12-16 12:50–14:40 (HumDef mismatch + Rhair), 01-08 07:40–11:35 (Tair ramp to 34 °C that the
