@@ -27,10 +27,10 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 from sklearn.mixture import GaussianMixture
 
 from greenhouse_ad.features import REGIMES, diurnal
+from greenhouse_ad.tails import f_logsf
 
 MIN_REGIME_ROWS = 500
 WEATHER_X: tuple[str, ...] = ("Iglob", "Tout", "AbsHumOut", "Windsp")
@@ -57,7 +57,7 @@ class _Tail:
         if self.tail == "F":
             n, p = self._n[key], self.p
             scale = p * (n + 1) * (n - 1) / (n * (n - p))
-            return -stats.f.logsf(d / scale, p, n - p) / LN10
+            return -f_logsf(d / scale, p, n - p) / LN10
         ref = self._sorted[key]
         above = len(ref) - np.searchsorted(ref, d, side="left")        # #train ≥ d
         out = -np.log10((above + 1) / (len(ref) + 1))

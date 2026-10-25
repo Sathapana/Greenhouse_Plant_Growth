@@ -208,3 +208,8 @@
   Rc calibrated (0.84 %), 7/7 real faults, I5 0.20, in-band I2 +0.09 vs M (CI 0.04–0.14), attribution 0.90. GMM 19–24 components,
   2.5 %. H2 (regime-only conditioning restores calibration) refuted; regime + diurnal + weather with an empirical tail is
   calibrated. Lab book: EXP-2026-10-25-012.
+- **Shared fix — log-tail underflow** (`main`): `scipy.stats.chi2.logsf` / `f.logsf` return −inf once the tail underflows
+  (χ²₃ beyond ≈ 1400), found in branch 06 where innovations reach D² ≈ 10⁴. New `greenhouse_ad.tails` (`chi2_logsf`, `f_logsf`,
+  via `scipy.stats.make_distribution` log-space `logccdf`) + tests; `pca_mspc.py` and `regime_conditional.py` switched to it.
+  Check on all six compartments (clean series and the I1 6σ copy): no −inf ever occurred for P\*, P2, Ra-F; scores identical to
+  ≤ 4·10⁻¹⁶, no alarm changed → methods 04/05 results stand. Shared code, not a protocol change → no tag bump. Tests 71 pass.

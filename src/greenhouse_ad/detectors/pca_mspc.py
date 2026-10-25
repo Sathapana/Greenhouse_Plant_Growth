@@ -33,6 +33,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from greenhouse_ad.tails import chi2_logsf, f_logsf
+
 LN10 = np.log(10)
 
 
@@ -94,8 +96,8 @@ class PCAMSPC:
         nan = np.isnan(Z).any(axis=1)
         t2[nan], spe[nan] = np.nan, np.nan
         return pd.DataFrame({"T2": t2, "SPE": spe,
-                             "logp_T2": -stats.f.logsf(t2 / self.t2_scale, self.k, self.n - self.k) / LN10,
-                             "logp_SPE": -stats.chi2.logsf(spe / self.g, self.h) / LN10}, index=X.index)
+                             "logp_T2": -f_logsf(t2 / self.t2_scale, self.k, self.n - self.k) / LN10,
+                             "logp_SPE": -chi2_logsf(spe / self.g, self.h) / LN10}, index=X.index)
 
     def score(self, X: pd.DataFrame, context: pd.DataFrame | None = None) -> pd.Series:
         s = self.stats(X)
