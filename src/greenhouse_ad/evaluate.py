@@ -7,7 +7,8 @@ It implements §2 and adds no rule of its own, so every method branch is evaluat
    (D12) and false alarms per day, for each α; validation also without the wind-down block (D15).
 3. **Real faults**: detection of the QC hard-fault events (D9, D14; Reference only), scored on all rows.
 4. **Injection** (D19): one copy per type × magnitude; recall with its null control, median delay, PR-AUC on test rows,
-   top-1 attribution; for I2 the share of injected values outside the training 99 % band.
+   top-1 attribution; for I2 the share of injected values outside the training 99 % band; supplementary interior recall
+   with its null (D22: alarms away from the event edges).
 
 Optional hook (not part of the ``Detector`` protocol): a detector with a ``calibrate(X_val, context_val)`` method gets the
 clean validation rows before ``threshold`` is called — for empirical thresholds ("validation = clean data only, used to set
@@ -26,8 +27,8 @@ from greenhouse_ad.detectors.base import Detector
 from greenhouse_ad.features import context, fit_mask, monitored
 from greenhouse_ad.injection import KINDS, MAGNITUDES, copy_seed, inject
 from greenhouse_ad.io import COMPARTMENTS
-from greenhouse_ad.metrics import (alarm_runs, attribution, event_detection, false_alarms_per_day, pr_auc,
-                                   rate_with_ci)
+from greenhouse_ad.metrics import (alarm_runs, attribution, event_detection, false_alarms_per_day, interior_detection,
+                                   pr_auc, rate_with_ci)
 from greenhouse_ad.splits import TEST, TRAIN, VAL, blocked_split, wind_down_mask
 
 ALPHAS: tuple[float, ...] = (0.01, 0.001)
@@ -65,6 +66,12 @@ def load(compartment: str, wx: pd.DataFrame | None = None) -> CompartmentData:
 def _alarms(detector: Detector, X: pd.DataFrame, C: pd.DataFrame, alpha: float) -> tuple[pd.Series, pd.Series]:
     s = detector.score(X, C)
     return s, (s > detector.threshold(alpha)).fillna(False)
+
+
+def _share(flags: pd.Series) -> float:
+    """Mean of a nullable boolean column, NaN when every value is missing (events without interior)."""
+    m = flags.astype("Float64").mean()
+    return float(m) if pd.notna(m) else np.nan
 
 
 def evaluate(make_detector: Callable[[], Detector], data: CompartmentData, alphas: tuple[float, ...] = ALPHAS,
@@ -107,7 +114,9 @@ def evaluate(make_detector: Callable[[], Detector], data: CompartmentData, alpha
             hit = event_detection(alarms[data.test], inj.truth)
             null = event_detection(clean_alarms[alpha_main][data.test], inj.truth)
             att = attribution(det.explain(inj.X, C)[data.test], hit) if hit["detected"].any() else hit.iloc[:0]
-            hit = hit.assign(compartment=data.name, null_detected=null["detected"].to_numpy())
+            hit = hit.assign(compartment=data.name, null_detected=null["detected"].to_numpy(),
+                             interior_detected=interior_detection(alarms[data.test], inj.truth),
+                             interior_null=interior_detection(clean_alarms[alpha_main][data.test], inj.truth))
             out_band = []
             for e in inj.truth.itertuples():
                 vs = e.variables.split(",")
@@ -122,7 +131,9 @@ def evaluate(make_detector: Callable[[], Detector], data: CompartmentData, alpha
                             if hit["detected"].any() else np.nan,
                             "PR-AUC": pr_auc(scores[data.test], inj.labels[data.test]),
                             "attribution top-1": att["correct"].mean() if len(att) else np.nan,
-                            "outside 99 % band": float(np.mean(out_band)) if out_band else np.nan})
+                            "outside 99 % band": float(np.mean(out_band)) if out_band else np.nan,
+                            "interior recall": _share(hit["interior_detected"]),
+                            "interior null": _share(hit["interior_null"])})
     return {"calibration": calibration, "real_faults": faults,
             "events": pd.concat(events, ignore_index=True) if events else pd.DataFrame(),
             "injection": pd.DataFrame(summary)}

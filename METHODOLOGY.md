@@ -132,6 +132,12 @@ evaluated on the clean data — because long windows collect chance alarms (15�
 single-variable events, the top-1 variable of `explain` at the first alarm. Calibration results are reported with and without
 the wind-down block (D15).
 
+**Interior check (D22; supplementary, not a detection rule).** For events longer than 30 min, an alarm in
+[start + 15 min, end − 15 min], reported with its null (the same interior windows on clean data). Spliced (I2, I5) and
+stepped (end of I3, I4) injections create discontinuities at the event edges that one-step change detectors react to
+(method 06); the interior recall shows whether the anomalous *state* is detected. `metrics.interior_detection`;
+columns `interior_detected` / `interior_null` (events) and `interior recall` / `interior null` (injection summary).
+
 **Uncertainty (D12).** Alarms and anomalies come in runs, so rows are not independent (EDA step 4: n_eff ≈ 1–10 % of the
 row count). Every rate metric is reported with a 95 % **block-bootstrap** interval, resampling whole days and whole
 weekly blocks (B = 2000, fixed seed); i.i.d. binomial intervals are not used. Comparisons between methods pool

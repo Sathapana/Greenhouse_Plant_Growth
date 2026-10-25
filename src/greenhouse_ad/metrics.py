@@ -43,6 +43,10 @@ def rate_with_ci(hits: pd.Series, origin: pd.Timestamp = ORIGIN, n_boot: int = N
 # An event counts as detected if an alarm occurs between its start and its end + DETECTION_TOLERANCE (smoothing
 # detectors such as MEWMA react after a short fault has ended). Proposed with the injection parameters (D19).
 DETECTION_TOLERANCE = pd.Timedelta("1h")
+# Supplementary interior check (D22): an alarm in [start + INTERIOR_EDGE, end − INTERIOR_EDGE] — away from the edges of an
+# injected event, where spliced (I2, I5) or stepped (I3, I4 end) injections create discontinuities that one-step change
+# detectors react to (method 06, EXP-2026-10-25-013). Not a detection rule; reported next to recall.
+INTERIOR_EDGE = pd.Timedelta("15min")
 
 
 def alarm_runs(alarms: pd.Series) -> pd.DataFrame:
@@ -73,6 +77,16 @@ def event_detection(alarms: pd.Series, truth: pd.DataFrame,
     out["detected"] = out["first_alarm"].notna()
     out["delay"] = out["first_alarm"] - out["start"]
     return out
+
+
+def interior_detection(alarms: pd.Series, truth: pd.DataFrame, edge: pd.Timedelta = INTERIOR_EDGE) -> pd.Series:
+    """Per event: any alarm in [start + edge, end − edge] (D22). NaN (missing) for events too short to have an interior."""
+    a = alarms.fillna(False).astype(bool)
+    out = []
+    for start, end in zip(truth["start"], truth["end"]):
+        lo, hi = start + edge, end - edge
+        out.append(bool(a[lo:hi].any()) if hi > lo else pd.NA)
+    return pd.Series(out, index=truth.index, dtype="boolean", name="interior_detected")
 
 
 def pr_auc(scores: pd.Series, labels: pd.Series) -> float:

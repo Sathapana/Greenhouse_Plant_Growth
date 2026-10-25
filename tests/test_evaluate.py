@@ -43,4 +43,7 @@ def test_harness_with_trivial_detectors():
     assert never["real_faults"]["detected"].tolist() == [False]
     assert always["real_faults"]["detected"].tolist() == [True]
     ev = always["events"]
-    assert {"detected", "null_detected", "outside_99_band", "compartment"} <= set(ev.columns)
+    assert {"detected", "null_detected", "outside_99_band", "compartment", "interior_detected", "interior_null"} <= set(ev.columns)
+    i3 = always["injection"].set_index("kind").loc["I3"]
+    assert (i3["interior recall"] == 1).all() and (i3["interior null"] == 1).all()   # long I3 windows have an interior
+    assert never["injection"]["interior recall"].fillna(0).eq(0).all()

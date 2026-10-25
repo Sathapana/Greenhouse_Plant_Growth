@@ -3,7 +3,7 @@ import pandas as pd
 
 from greenhouse_ad.features import (ACTUATOR_COLS, LIGHT_COLS, SETPOINT_COLS, WEATHER_COLS, X_COLS, context,
                                     diurnal, fit_mask, logit_rh, monitored, regime)
-from greenhouse_ad.metrics import block_bootstrap_ci, rate_with_ci
+from greenhouse_ad.metrics import block_bootstrap_ci, interior_detection, rate_with_ci
 from greenhouse_ad.splits import ORIGIN
 
 
@@ -82,3 +82,13 @@ def test_diurnal_harmonics():
     np.testing.assert_allclose(h.loc["2020-03-29 06:00", ["sin1", "cos1"]].to_numpy(), [1, 0], atol=1e-12)
     np.testing.assert_allclose(h.iloc[:288].to_numpy(), h.iloc[288:].to_numpy(), atol=1e-12)  # 24-h periodic
     assert list(diurnal(idx, harmonics=1).columns) == ["sin1", "cos1"]
+
+
+def test_interior_detection_ignores_event_edges():
+    idx = pd.date_range("2020-02-01", periods=200, freq="5min", tz="UTC")
+    truth = pd.DataFrame({"start": [idx[10], idx[50], idx[100]], "end": [idx[30], idx[52], idx[130]]})
+    a = pd.Series(False, index=idx)
+    a[idx[10]] = True                                          # onset alarm only (event 0)
+    a[idx[110]] = True                                         # interior alarm (event 2)
+    r = interior_detection(a, truth)
+    assert r.tolist()[0] is False and r.isna().iloc[1] and r.tolist()[2] is True   # event 1 (10 min) has no interior
