@@ -13,7 +13,7 @@
 | `method/02-mahalanobis` | ✅ merged into `main` (PR #2) | `protocol-v1` | Primary M: test 0.29–1.07 % at α = 1 % (conservative, test D² below χ²₃); real faults 6/7; in-band I2 0.19 vs G 0.08 (paired +0.11, H1 supported, small effect); H2 not supported; validation thresholds rejected (D15) (EXP-2026-10-25-007) |
 | `method/03-robust-mcd` | ✅ merged into `main` (PR #3) | `protocol-v1` | Negative: MCD drops 10–16 % of training rows, concentrated in day regime / midday / spring (normal is a mixture, not contaminated); R75 test 0.57–5.59 % at α = 1 % (mean 2.5 %), R50 9.2 %; in-band I2 excess vs M +0.03 (CI −0.01–0.07); real faults 6/7 (EXP-2026-10-25-008) |
 | `method/04-pca-mspc` | ✅ merged into `main` (PR #4) | `protocol-v1` | H3 not supported: PRESS selects k = 1 (no low-dim. structure); calibrated (test mean 0.51 %); P\* detects less than M (in-band I2 excess −0.07 vs M), P2 ≈ M; SPE does not single out I2; attribution 0.75 vs M 0.86; SPE unattributable at k = p − 1 (EXP-2026-10-25-010) |
-| `method/05-regime-conditional` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/05-regime-conditional` | ✅ merged into `main` (PR #5) | `protocol-v1` | Primary Ra (per-regime Gaussian, empirical tail): I5 excess 0.40 but test 1.91 % at α = 1 % (regime-only does not restore calibration). Context regression Rc (regime + diurnal + weather): calibrated 0.84 %, real faults 7/7, I5 excess 0.20, in-band I2 +0.09 vs M, attribution 0.90 → best so far. GMM 19–24 comp., 2.5 % (EXP-2026-10-25-012) |
 | `method/06-residual-based` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/07-mewma` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/08-benchmarks` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
@@ -45,11 +45,12 @@
    diurnal harmonics, instantaneous weather and set-points (all in context); new season features add nothing; conditioned
    residuals are heavy-tailed. D21 approved 2026-10-25: `features.diurnal` added (shared helper; no protocol change); `main`
    merged into branches 05–08.
-9. `method/05-regime-conditional`: merge `main` into the branch first; detector, notebook, `RESULTS.md`. Must keep the regime
-   sensitivity (I5) without the ≈ 3× false-alarm rate — EXP-2026-10-25-011: use regime + diurnal + weather conditioning and
-   empirical training-residual tails for the threshold.
-10. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-11. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+9. ~~`method/05-regime-conditional`~~ → evaluated 2026-10-25 (EXP-2026-10-25-012); merged into `main` via PR #5 (D5). Primary Ra
+   not calibrated; context regression Rc calibrated and best so far.
+10. `method/06-residual-based`: merge `main` into the branch first (it has `features.diurnal` but not methods 01–05); start
+    from Rc — add set-points and dynamics (VARX / Kalman), empirical training-residual tail; targets I3 and slow I4.
+11. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+12. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -202,3 +203,8 @@
   heavy-tailed (χ²₃ 2.4–3.7 % at 1 % on test; training quantile → 0.7–1.1 %). Lab book: EXP-2026-10-25-011.
 - **D21 approved:** `features.diurnal(index)` (UTC-hour sin/cos, harmonics 1–2) + test (61 pass); `METHODOLOGY.md` §2.1 note.
   Shared code, not a protocol change → no tag bump; `main` merged into `method/05` … `method/08`.
+- **Method 05 evaluated and merged** (branch commit `546bac4`; PR #5, merge commit `50400ea`): per-regime Gaussians (Ra, primary;
+  Ra-F), context regression Rc, GMM by BIC; −log10 tail scores, RBC. Ra catches I5 (excess 0.40) but alarms 1.91 % at 1 %;
+  Rc calibrated (0.84 %), 7/7 real faults, I5 0.20, in-band I2 +0.09 vs M (CI 0.04–0.14), attribution 0.90. GMM 19–24 components,
+  2.5 %. H2 (regime-only conditioning restores calibration) refuted; regime + diurnal + weather with an empirical tail is
+  calibrated. Lab book: EXP-2026-10-25-012.

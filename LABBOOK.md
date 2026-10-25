@@ -28,6 +28,7 @@
 | [EXP-2026-10-25-009](#exp-2026-10-25-009) | 2026-10-25 | Training-data check — Automatoes week rejected by the MCD | completed | Not a fault: CO₂ set-point trial at 1000 ppm (01-21 → 01-27); kept in training (D20) |
 | [EXP-2026-10-25-010](#exp-2026-10-25-010) | 2026-10-25 | Method 04 — PCA-MSPC (T² and SPE; test of H3) | completed | H3 not supported: SPE does not isolate breaks, attribution 0.75 vs 0.86 (M); PRESS-k = 1 detects less than M; k = 2 ≈ M |
 | [EXP-2026-10-25-011](#exp-2026-10-25-011) | 2026-10-25 | Structure check — which context narrows the day/season structure? | completed | Existing context (regime, diurnal, weather, set-points) removes it; new season features add nothing; conditioned residuals heavy-tailed (χ² 2.4–3.7 % at 1 %) → `features.diurnal` (D21) |
+| [EXP-2026-10-25-012](#exp-2026-10-25-012) | 2026-10-25 | Method 05 — regime-conditional models | completed | Regime-only (primary Ra) catches I5 but 1.9× nominal; context regression Rc calibrated (0.84 %), 7/7 real faults, I5 + in-band I2 (+0.09 vs M), best attribution |
 
 ---
 
@@ -1805,3 +1806,99 @@ season features; in-sample rate, Mardia b₂, training-quantile threshold on tes
 - `notebooks/00_protocol/03_structure_narrowing.ipynb`
 - Related: EXP-2026-10-25-002 (EDA 06, regime Gaussians), EXP-2026-10-25-006 (method 01, regime bands), EXP-2026-10-25-008
   (method 03, MCD).
+
+---
+
+<a id="exp-2026-10-25-012"></a>
+## EXP-2026-10-25-012 — Method 05: regime-conditional models
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-012
+status: completed
+protocol: protocol-v1
+branch: method/05-regime-conditional (commit 546bac4; merged into main via PR #5, 50400ea)
+tags: [method-05, regime, conditioning, gmm, h1, h2, i5, calibration]
+```
+
+### Context
+
+Fifth method under the frozen protocol (`METHODOLOGY.md` §4.5). Prior evidence: regime bands (method 01) and regime Gaussians
+(EDA 06) alarm ≈ 3× nominal; the structure check (EXP-2026-10-25-011) found that regime + diurnal + weather removes the
+day/season structure, that the conditioned residuals are heavy-tailed, and that a training-quantile threshold restores
+calibration. Full results: `reports/regime-conditional/RESULTS.md`; notebook `notebooks/05_regime-conditional/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1
+Seeds     : injection copy_seed base 0; bootstrap seed 0; GMM random_state 0
+```
+
+### Objective
+
+**Goal:** Does conditioning on the operating state keep calibration (H2) and catch I5 without the ≈ 3× false-alarm rate, and does
+it narrow "normal" enough to beat M on in-band I2 (H1)?
+
+**Hypotheses:**
+- **H-ax** (H2) Per-regime Gaussians with an empirical training tail (Ra, primary) are calibrated on clean test data.
+- **H-ay** Regime conditioning detects I5 beyond its null and beyond M (paired excess > 0).
+- **H-az** (H1) A calibrated conditional model detects more in-band I2 breaks than M (paired excess > 0).
+
+### Operations
+
+`regime_conditional.py`: **Ra** (§4.5 (a), μ_r, Σ_r per D13 regime, empirical tail of the regime's training D²; **primary,
+declared before evaluation**), Ra-F (F limit), **Rc** (OLS of X on regime dummies + `features.diurnal` + Iglob/Tout/AbsHumOut/
+Windsp, residual D², empirical tail), **GMM** (§4.5 (b), 1–24 components by BIC, −log p, empirical tail); all scored as −log10 tail
+probability, threshold −log10 α, RBC contributions. M (method 02) and G|r (method 01) re-run on the same injections.
+`evaluate_all` over the six compartments, α = 1 % and 0.1 %; per-regime diagnostics; false alarms by regime; paired I5 and in-band
+I2 comparisons (2000 bootstrap resamples of events).
+
+### Results
+
+- **Assumptions:** within-regime cond(R) 1.5–9.3, Mardia b₂ 13.3–28.6, training rate at the F limit 0.4–5.0 %; ρ(T, CO₂) −0.62 …
+  +0.57 across regimes. Narrowing vs Σ̂: Ra 0.07–0.19, Rc 0.02–0.15. GMM: BIC selects 19–24 components (cap 24 in three).
+- **Calibration (α = 1 %, test):** Ra 0.73–3.52 % (mean 1.91 %; above 1 % in four of six, all week-block CIs contain 1 %);
+  Ra-F mean 2.94 % (three CIs above 1 %); **Rc 0.20–1.54 % (mean 0.84 %)**, validation without wind-down 0.94 %; GMM 2.49 %;
+  G|r 2.68 %; M 0.51 %. Ra false alarms concentrate in single regimes (AICU night+lamps 6.2 %, Digilog day+lamps 9.0 %).
+- **Real faults:** 7/7 for Ra, Ra-F, Rc, G|r (incl. the one-row HumDef mismatch 2019-12-16 11:05); GMM and M 6/7.
+- **I5 (162 events):** excess over null Ra 0.40 (0.32–0.49), Ra-F 0.46, G|r 0.33, Rc 0.20 (0.13–0.28), GMM 0.06 (−0.01–0.13),
+  M −0.04; vs M: Ra +0.44, Rc +0.24 (0.17–0.32). PR-AUC Ra 0.25 / 0.33, Rc 0.25 / 0.25, M 0.05 / 0.06.
+- **In-band I2 (355 events):** excess Rc 0.18 (0.14–0.23), GMM 0.20, Ra 0.09, M 0.09; paired vs M Rc +0.09 (0.04–0.14), GMM +0.11,
+  Ra +0.00 (−0.04–0.05).
+- **PR-AUC:** Rc best or within 0.02 of the best on I1–I4 (I1 3σ 0.80 vs M 0.69; I2 2σ 0.58 vs 0.53; I3 12 h 0.57 vs 0.44).
+- **Attribution top-1:** Rc 0.90 (884), M 0.86, G|r 0.81, Ra 0.79, Ra-F 0.78, GMM 0.63.
+
+### Interpretation
+
+- Regime labels carry the I5 information but not the within-regime drift: per-regime models are narrow and shift between weeks.
+  Continuous exogenous context (diurnal, weather) absorbs that drift — Rc is narrower than Ra *and* calibrated.
+- The calibrated Rc trades half of Ra's I5 sensitivity for nominal false alarms; it is the first calibrated model that beats M
+  on correlation breaks inside the marginal range (H1) and on attribution (H3 groundwork).
+- GMM with BIC becomes a 19–24-component density estimate: flexible enough to see in-band breaks, not stable enough out of sample,
+  and blind to I5 without context.
+
+### Negative Results
+
+- **H-ax refuted:** Ra 1.9× nominal (Ra-F 2.9×); regime-only conditioning does not restore calibration (H2 in its PROJECT.md form).
+- **H-ay confirmed** for Ra, Ra-F, Rc and G|r; not for the context-free GMM.
+- **H-az confirmed** for Rc (+0.09, CI 0.04–0.14).
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #5, branch kept). The declared primary (Ra) is not calibrated; the context regression
+  Rc is the best detector so far (calibrated, 7/7 real faults, I5, in-band I2, attribution).
+
+### Next Steps
+
+1. `method/06-residual-based`: start from Rc — add set-points and dynamics (VARX / Kalman), keep the empirical training-residual
+   tail; targets I3 and slow I4.
+2. `method/07-mewma` on Rc residuals rather than raw X.
+
+### References
+
+- Branch `method/05-regime-conditional`: `reports/regime-conditional/RESULTS.md`, `notebooks/05_regime-conditional/01_evaluation.ipynb`
+- Schwarz, G. (1978). Estimating the dimension of a model. *Ann. Statist.* 6(2), 461–464 (BIC).
+- Alcalá, C. F. & Qin, S. J. (2009). Reconstruction-based contribution for process monitoring. *Automatica* 45(7), 1593–1600.
+- Related: EXP-2026-10-25-002 (EDA 06), EXP-2026-10-25-006 (method 01), EXP-2026-10-25-007 (method 02), EXP-2026-10-25-011
+  (structure check).
