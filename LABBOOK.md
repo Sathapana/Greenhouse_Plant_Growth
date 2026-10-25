@@ -23,6 +23,7 @@
 | [EXP-2026-10-25-004](#exp-2026-10-25-004) | 2026-10-25 | EDA step 8 — compartment comparison, pooling, start-up phase | completed | Normal is strategy-specific; pooled models trade sensitivity for apparent calibration → per-compartment (D17); start-up out of fitting (D18) |
 | [EXP-2026-10-25-005](#exp-2026-10-25-005) | 2026-10-25 | Protocol check — anomaly injection on the real test data | completed | I1/I4 discriminate; I3/I5 need dynamic/contextual methods; I2 redesigned (break size as magnitude); D19 proposed |
 | [EXP-2026-10-25-006](#exp-2026-10-25-006) | 2026-10-25 | Method 01 — univariate bands (baseline for H1) | completed | Primary G calibrated (test 0.45–0.88 % at 1 %); in-band I2 at chance (H1 premise); regime bands ≈ 3× over nominal |
+| [EXP-2026-10-25-007](#exp-2026-10-25-007) | 2026-10-25 | Method 02 — global Mahalanobis distance (multivariate contrast for H1) | completed | Calibrated, conservative (test 0.29–1.07 % at 1 %); in-band I2 0.19 vs univariate 0.08 (H1, small effect); H2 not supported |
 
 ---
 
@@ -1333,3 +1334,100 @@ split by whether injected values leave the training 99 % band.
 
 - Branch `method/01-univariate-baseline`: `reports/univariate-baseline/RESULTS.md`, `notebooks/01_univariate-baseline/01_evaluation.ipynb`
 - Related: EXP-2026-10-24-004 (univariate bands in EDA), EXP-2026-10-25-005 (injection check).
+
+---
+
+<a id="exp-2026-10-25-007"></a>
+## EXP-2026-10-25-007 — Method 02: global Mahalanobis distance (multivariate contrast for H1)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-007
+status: completed
+protocol: protocol-v1
+branch: method/02-mahalanobis (commit 84e3186; merged into main via PR #2, 5f38ed7)
+tags: [method-02, mahalanobis, h1, h2, calibration, attribution]
+```
+
+### Context
+
+Second method under the frozen protocol (`METHODOLOGY.md` §4.2), evaluated with `greenhouse_ad.evaluate` exactly like method 01
+(EXP-2026-10-25-006), whose primary variant G was re-run on the same seeded injections for a paired comparison. Full results:
+`reports/mahalanobis/RESULTS.md`; notebook `notebooks/02_mahalanobis/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1
+Seeds     : injection copy_seed base 0; bootstrap seed 0 (rate CIs and the paired in-band I2 bootstrap over events)
+```
+
+### Objective
+
+**Goal:** Test whether a global multivariate model detects correlation breaks that univariate bands miss (H1), and whether it is
+miscalibrated on greenhouse data (H2).
+
+**Hypotheses:**
+- **H-aj** (H1) On I2 events whose injected values stay inside the training 99 % bands, M's recall exceeds both its null and G's
+  recall (paired, 95 % CI excluding 0).
+- **H-ak** (H2) The global model with the analytical threshold is miscalibrated on clean test data (rate outside the week-block CI
+  around α in at least some compartments).
+- **H-al** Empirical validation thresholds calibrate better than the analytical one.
+
+### Operations
+
+`Mahalanobis` detector: classical μ̂, Σ̂ per compartment on the D18 fit mask; score D². Variants — **M** (finite-sample F threshold,
+RBC contributions; **primary, declared before evaluation**), M-val (validation (1 − α) quantile via the `calibrate` hook),
+M-white / M-part (ZCA-whitened and partial contributions; attribution only, run on I1/I2/I4). Each run through `evaluate_all` over
+the six compartments, α = 1 % and 0.1 %. Checks: cond(R), Mardia b₂, Q–Q of D² vs χ²₃ (train and test), M-val threshold ratios
+with and without the wind-down block. I2 events split by `outside_99_band`; paired M vs G on in-band events, 2000 bootstrap
+resamples of events.
+
+### Results
+
+- **Assumptions:** cond(R) 2.6–7.9; Mardia b₂ 14.2–18.4 (Gaussian 15); F threshold = χ²₃ to 3 decimals (n ≈ 23,000). Training D²
+  upper tail 0.98–1.32× χ²₃ (99 %), 1.09–1.33× (99.9 %); **test D² below χ²₃ over the whole body in all six compartments**
+  (99 % quantile 0.64–1.05×).
+- **Calibration (α = 1 %, test):** M 0.29–1.07 % (mean 0.51 %), all week-block CIs contain 1 %, ≈ 0.6 false alarms/day
+  (G 0.62 %, ≈ 0.8/day). Validation with wind-down mean 3.41 %, without 1.33 %. α = 0.1 %: test 0.00–0.42 % (mean 0.12 %).
+  M-val: validation thresholds up to 2.5× the analytical one (Automatoes 2.0–2.5×, IUACAAS 1.9–2.0×, Digilog 1.4–1.5×; without
+  the wind-down block 0.82–1.23×) → test 0.00–0.36 % (mean 0.19 %).
+- **Real faults:** 6/7 for M and M-val, the same events as G.
+- **Injection, M (recall vs null; G in brackets):** I1 0.23/0.80/0.93/1.00 (G 0.16/0.64/0.88/1.00; null ≤ 0.04);
+  I2 0.10/0.28/0.33/0.60 (G 0.09/0.20/0.16/0.33; null 0.07–0.11); I3 ≈ null except 12 h 0.22 vs 0.15; I4 0.29/0.59/0.96/1.00
+  (G 0.23/0.38/0.88/1.00; null ≈ 0.22–0.28; median delay 11–17 h); I5 ≈ null. PR-AUC above G for I1, I2, I4 at every magnitude.
+- **In-band I2 (355 events):** M 0.19 (0.15–0.23), G 0.08 (0.05–0.11), null 0.10 (0.07–0.14); paired M − G +0.11 (0.08–0.15),
+  M − null +0.09 (0.05–0.13); 42 vs 2 discordant events. By magnitude M 0.10/0.17/0.20/0.39.
+- **Attribution top-1** (detected single-variable events): RBC 0.856 (734 events), whitened 0.847, partial 0.856; G 0.899 (612).
+
+### Interpretation
+
+- The multivariate model does what bands cannot — it sees correlation breaks inside the marginal range — but weakly: a single
+  global Σ̂ spans day/night, lamp regimes and all training weeks, so its ellipsoid is wide (test D² below χ²₃) and only breaks
+  ≥ 1.5σ stand out. The same width makes it conservative rather than miscalibrated.
+- The H2 mechanism expected in `PROJECT.md` (regimes, autocorrelation) does not show on test under the blocked split; the one
+  real calibration failure is temporal (end-of-season strategy change, D15), and it is what breaks empirical thresholds.
+- The explanation method is not a lever at p = 3: three decompositions give the same top-1 accuracy within 0.01.
+
+### Negative Results
+
+- **H-aj confirmed**, with a small effect (+0.11 recall over G; in-band recall < 0.4 even at 2σ).
+- **H-ak refuted** for the global model under the blocked split (all test CIs contain 1 %; rates are at or below nominal).
+- **H-al refuted:** validation thresholds are inflated by the wind-down block and over-conservative on test.
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #2, branch kept). Primary M: calibrated (conservative), H1 supported with a small
+  effect, H2 not supported for the global model.
+
+### Next Steps
+
+1. `method/03-robust-mcd`: merge `main` into the branch; test whether a robust Σ̂ narrows the ellipsoid and raises in-band I2
+   recall at calibrated α.
+2. Methods 05/06: narrow Σ̂ by conditioning on regime or context without the ≈ 3× false-alarm rate of regime bands.
+
+### References
+
+- Branch `method/02-mahalanobis`: `reports/mahalanobis/RESULTS.md`, `notebooks/02_mahalanobis/01_evaluation.ipynb`
+- Alcalá, C. F. & Qin, S. J. (2009). Reconstruction-based contribution for process monitoring. *Automatica* 45(7), 1593–1600.
+- Related: EXP-2026-10-25-002 (Mahalanobis assumptions in EDA), EXP-2026-10-25-006 (method 01).

@@ -10,7 +10,7 @@
 | Phase 0 — EDA (`main`) | ✅ complete (8/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) · Step 8: per-compartment models (D17), start-up excluded from fitting (D18) |
 | Shared pipeline + `protocol-v1` (`main`) | ✅ frozen 2026-10-25 | `protocol-v1` | `io`, `clean`, `features` (X, fit mask, context), `splits`, `physics`, `metrics` (calibration + detection), `injection` (I1–I5), `detectors/base.py` (protocol); injection check EXP-2026-10-25-005 |
 | `method/01-univariate-baseline` | ✅ merged into `main` (PR #1) | `protocol-v1` | Primary G: test 0.45–0.88 % at α = 1 %; real faults 6/7; I1 0.16→1.00; in-band I2 at chance (H1 premise); I3/I5 at chance; regime bands ≈ 3× over nominal (EXP-2026-10-25-006) |
-| `method/02-mahalanobis` | 🔄 in progress | `protocol-v1` | — |
+| `method/02-mahalanobis` | ✅ merged into `main` (PR #2) | `protocol-v1` | Primary M: test 0.29–1.07 % at α = 1 % (conservative, test D² below χ²₃); real faults 6/7; in-band I2 0.19 vs G 0.08 (paired +0.11, H1 supported, small effect); H2 not supported; validation thresholds rejected (D15) (EXP-2026-10-25-007) |
 | `method/03-robust-mcd` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/04-pca-mspc` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/05-regime-conditional` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
@@ -34,10 +34,11 @@
 1. ~~User decision: D19~~ → approved 2026-10-25; `METHODOLOGY.md` §2.3–2.4 updated, §2 frozen (v1.0), tag `protocol-v1`.
 2. ~~Create the eight method branches~~ → created 2026-10-25 from `protocol-v1` (local; not yet pushed).
 3. ~~`method/01-univariate-baseline`~~ → evaluated 2026-10-25 (EXP-2026-10-25-006); merged into `main` via PR #1 (D5).
-4. `method/02-mahalanobis`: `main` merged into the branch (`evaluate.py`, univariate baseline for comparison); detector, notebook,
-   `RESULTS.md` (evaluation via `greenhouse_ad.evaluate`).
-5. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-6. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+4. ~~`method/02-mahalanobis`~~ → evaluated 2026-10-25 (EXP-2026-10-25-007); merged into `main` via PR #2 (D5).
+5. `method/03-robust-mcd`: merge `main` into the branch first; detector, notebook, `RESULTS.md`. Key question: does a robust Σ̂
+   narrow the ellipsoid and raise in-band I2 recall at calibrated α?
+6. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+7. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -166,3 +167,7 @@
   week-block CIs contain 1 %), real faults 6/7, in-band I2 detected at the null rate → H1 premise holds; regime bands ≈ 3× over
   nominal but raise I5 PR-AUC 0.04–0.07 → 0.24–0.37. Lab book: EXP-2026-10-25-006.
 - **Method 01 merged** into `main` (PR #1, merge commit `5c8ad21`; branch kept). `main` merged into `method/02-mahalanobis`.
+- **Method 02 evaluated and merged** (branch commit `84e3186`; PR #2, merge commit `5f38ed7`): global Mahalanobis D², F threshold,
+  RBC contributions. Calibrated but conservative (test 0.29–1.07 %, mean 0.51 %; test D² below χ²₃ in all compartments); in-band
+  I2 recall 0.19 vs univariate 0.08 (paired +0.11, 95 % CI 0.08–0.15) → H1 supported, small effect; H2 not supported under the
+  blocked split; validation thresholds inflated up to 2.5× by the wind-down block. Lab book: EXP-2026-10-25-007.
