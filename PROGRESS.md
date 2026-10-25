@@ -15,7 +15,7 @@
 | `method/04-pca-mspc` | ✅ merged into `main` (PR #4) | `protocol-v1` | H3 not supported: PRESS selects k = 1 (no low-dim. structure); calibrated (test mean 0.51 %); P\* detects less than M (in-band I2 excess −0.07 vs M), P2 ≈ M; SPE does not single out I2; attribution 0.75 vs M 0.86; SPE unattributable at k = p − 1 (EXP-2026-10-25-010) |
 | `method/05-regime-conditional` | ✅ merged into `main` (PR #5) | `protocol-v1` | Primary Ra (per-regime Gaussian, empirical tail): I5 excess 0.40 but test 1.91 % at α = 1 % (regime-only does not restore calibration). Context regression Rc (regime + diurnal + weather): calibrated 0.84 %, real faults 7/7, I5 excess 0.20, in-band I2 +0.09 vs M, attribution 0.90 → best so far. GMM 19–24 comp., 2.5 % (EXP-2026-10-25-012) |
 | `method/06-residual-based` | ✅ merged into `main` (PR #6) | `protocol-v1` | Primary VARX(6) calibrated (test 0.92 % at α = 1 %), unaffected by wind-down; χ² 4.6 % (tails, not dependence); a change detector — I2–I5 recall from injection edges (interior excess ≈ 0) → D22. Static S with set-points: best PR-AUC so far, in-band I2 +0.12 and I5 +0.25 vs Rc, 1.23 % (EXP-2026-10-25-013) |
-| `method/07-mewma` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/07-mewma` | ✅ merged into `main` (PR #7) | `protocol-v1` | Primary E (MEWMA λ = 0.05 on S): interior I3 0.24 / I4 0.70 — best persistent-fault detection (vs S +0.09 / +0.32); 0.19 notifications/day; test 1.31 %, validation 4.4 % with wind-down; spikes and short faults missed (4/7). E-0.2: 1.07 %, 7/7, best PR-AUC on I2/I3/I5. Textbook Σ_Z off by 10³–10⁵; MCUSUM on S never resets (EXP-2026-10-25-014) |
 | `method/08-benchmarks` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 
 ### EDA checklist (`METHODOLOGY.md` §3)
@@ -49,10 +49,13 @@
    not calibrated; context regression Rc calibrated and best so far.
 10. ~~`method/06-residual-based`~~ → evaluated 2026-10-25 (EXP-2026-10-25-013); merged into `main` via PR #6 (D5). VARX = change
     detector; S (static + set-points) = best state detector; D22 interior check and `greenhouse_ad.tails` added on `main`.
-11. `method/07-mewma`: merge `main` into the branch first; MEWMA / MCUSUM on the static residual S; targets I3, I4, delay; report
-    the D22 interior recall.
-12. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-13. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+11. ~~`method/07-mewma`~~ → evaluated 2026-10-25 (EXP-2026-10-25-014); merged into `main` via PR #7 (D5). MEWMA on S = best
+    persistent-fault detector; E-0.2 best compromise.
+12. `method/08-benchmarks`: merge `main` into the branch first; Isolation Forest, LOF, dense autoencoder (§4.8); empirical
+    thresholds; contributions where possible; report the D22 interior metric.
+13. Final comparison on `main` (D5): all detectors, pooled metrics; candidate combined detectors (S or V + a chart on S).
+14. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+15. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -223,3 +226,7 @@
   local level, static S with set-points. V calibrated (0.92 %), wind-down-robust, 2.3 notifications/day; V-χ² 4.6 %. Boundary check:
   V/K detect injection edges (interior excess ≈ 0), S/Rc the anomalous state → D22. S: best PR-AUC so far; vs Rc in-band I2 +0.12,
   I5 +0.25. Lab book: EXP-2026-10-25-013.
+- **Method 07 evaluated and merged** (branch commit `5f0be74`; PR #7, merge commit `9811202`): MEWMA on S (λ = 0.05 primary, 0.2,
+  0.01, validation tail), MCUSUM on S and on VARX innovations. Σ_Z estimated (textbook off by 10³–10⁵). E: interior I3 0.24 / I4 0.70,
+  paired vs S +0.09 / +0.32; ARL₀ ≈ 7 days; test 1.31 %, validation 4.4 % with wind-down; real faults 4/7. E-0.2: 1.07 %, 7/7, best
+  PR-AUC on I2/I3/I5. MCUSUM on S unusable (38–73 %). Lab book: EXP-2026-10-25-014.

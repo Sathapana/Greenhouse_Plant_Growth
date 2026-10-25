@@ -30,6 +30,7 @@
 | [EXP-2026-10-25-011](#exp-2026-10-25-011) | 2026-10-25 | Structure check — which context narrows the day/season structure? | completed | Existing context (regime, diurnal, weather, set-points) removes it; new season features add nothing; conditioned residuals heavy-tailed (χ² 2.4–3.7 % at 1 %) → `features.diurnal` (D21) |
 | [EXP-2026-10-25-012](#exp-2026-10-25-012) | 2026-10-25 | Method 05 — regime-conditional models | completed | Regime-only (primary Ra) catches I5 but 1.9× nominal; context regression Rc calibrated (0.84 %), 7/7 real faults, I5 + in-band I2 (+0.09 vs M), best attribution |
 | [EXP-2026-10-25-013](#exp-2026-10-25-013) | 2026-10-25 | Method 06 — residual-based detectors (VARX, Kalman) | completed | VARX calibrated (0.92 %), wind-down-robust, but a change detector (interior excess ≈ 0; χ² 4.6 %); static S with set-points best PR-AUC so far; D22 interior check, shared tail fix |
+| [EXP-2026-10-25-014](#exp-2026-10-25-014) | 2026-10-25 | Method 07 — multivariate control charts (MEWMA, MCUSUM) | completed | MEWMA on S: best I3/I4 so far (interior +0.09 / +0.32 vs S), ≈ 1 notification/week; misses spikes and short faults; E-0.2 best compromise; MCUSUM on S never resets |
 
 ---
 
@@ -1998,3 +1999,100 @@ the notebook was re-run on the shared code and reproduced every earlier output.
 - Branch `method/06-residual-based`: `reports/residual-based/RESULTS.md`, `notebooks/06_residual-based/01_evaluation.ipynb`
 - Durbin, J. & Koopman, S. J. (2012). *Time Series Analysis by State Space Methods*, 2nd ed. Oxford University Press (local level model).
 - Related: EXP-2026-10-25-011 (structure check), EXP-2026-10-25-012 (method 05).
+
+---
+
+<a id="exp-2026-10-25-014"></a>
+## EXP-2026-10-25-014 — Method 07: multivariate control charts (MEWMA, MCUSUM)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-014
+status: completed
+protocol: protocol-v1
+branch: method/07-mewma (commit 5f0be74; merged into main via PR #7, 9811202)
+tags: [method-07, mewma, mcusum, control-chart, persistent-faults, arl, interior-check]
+```
+
+### Context
+
+Seventh method under the frozen protocol (`METHODOLOGY.md` §4.7). Method 06 (EXP-2026-10-25-013) showed that one-step innovations
+detect only changes and that the static residual S (context + set-points) keeps persistent offsets; the D22 interior check is
+available in the harness. Targets: I3, I4, detection delay. Full results: `reports/mewma/RESULTS.md`; notebook
+`notebooks/07_mewma/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · statsmodels 0.15.0
+Seeds     : injection copy_seed base 0; bootstrap seed 0
+```
+
+### Objective
+
+**Goal:** Does accumulating the context residual detect persistent faults (stuck values, drifts) that static and one-step models
+miss, at a calibrated false-alarm rate?
+
+**Hypotheses:**
+- **H-be** The textbook Σ_Z = λ/(2 − λ) Σ_e holds for the static residuals (det ratio ≈ 1).
+- **H-bf** The primary MEWMA (λ = 0.05 on S, training tail) is calibrated on clean test data.
+- **H-bg** It detects I3 and I4 better than S and V by the interior metric (paired excess > 0).
+- **H-bh** It detects I4 earlier than S (median delay).
+
+### Operations
+
+`mewma.py`: MEWMA (Σ_Z estimated on training rows) and Crosier's MCUSUM (whitened residuals, k = 0.5) on S or on the VARX
+innovation; −log10 training- or validation-tail scores; RBC of the chart vector. Variants **E** (MEWMA λ = 0.05 on S, training
+tail; **primary, declared before evaluation**), E-0.2, E-0.01, E-val (validation tail), C (MCUSUM on S), C-V (MCUSUM on VARX
+innovations — added after a pre-evaluation sanity check showed that C never resets; the primary was not changed); S, V, M re-run
+on the same injections. `evaluate_all` over six compartments, α = 1 % and 0.1 %, incl. D22 interior columns; Σ_Z ratio; alarm-run
+length, notifications per day, ARL₀; paired interior and harness comparisons (2000 bootstrap resamples of events).
+
+### Results
+
+- **Σ_Z:** det(empirical) / det(textbook) 3,190–8,718 (λ = 0.05), 207–350 (0.2), 27,000–99,600 (0.01) → per variable 2.4–6.8× wider.
+- **Calibration (α = 1 %, test):** E 0.00–2.86 % (mean 1.31 %; no interval above 1 %); validation 4.36 % with / 2.20 % without the
+  wind-down block. E-0.2 1.07 %, E-0.01 2.03 %, E-val 0.29 %, C-V 2.08 %, **C 38–73 %**.
+- **Alarm stream:** E mean run 31 rows, 0.19 notifications/day, ARL₀ 168 h (S 1.34/day, V 2.26/day); E-0.2 0.27/day.
+- **Real faults:** E-0.2 and S 7/7, C-V 6/7, E 4/7, E-val 3/7, E-0.01 2/7.
+- **Interior excess (pooled):** E I3 0.24, I4 0.70 (12 h stuck 0.53; 3–4σ drift 0.86–0.89); paired vs S I3 +0.09 (0.06–0.13),
+  I4 +0.32 (0.25–0.38), in-band I2 −0.12 (−0.17 – −0.07), I5 −0.20 (−0.29 – −0.11); vs V I3 +0.30, I4 +0.65. E-0.01 I4 0.75
+  (+0.37 vs S).
+- **Spikes:** E I1 excess 0.02–0.18 (S 0.63–0.94).
+- **Delay of detected I4:** E 7.5–15 h, S 7–11 h, C-V 3–14 h.
+- **PR-AUC:** E-0.2 best of all methods so far for I2 (2σ 0.66), I3 (12 h 0.68), I5 (3 h 0.61); close to S on I4.
+- **Attribution top-1:** E-0.2 0.91, E-val 0.91, E 0.87, S 0.86, C-V 0.85, C 0.39.
+
+### Interpretation
+
+- Accumulating the context residual turns persistent offsets into evidence: the best stuck-value and drift detection of all
+  methods, delivered as rare, long alarm episodes (about one per week).
+- The memory length λ trades persistent faults against spikes and short faults; λ = 0.2 keeps both reasonably (7/7 real faults).
+- Charts also accumulate legitimate level shifts (wind-down) — the opposite trade-off to the VARX innovation.
+- With strongly autocorrelated residuals the textbook covariance and MCUSUM's reset condition both fail; estimated Σ_Z and
+  near-independent inputs are required.
+
+### Negative Results
+
+- **H-be refuted** (ratios 10²–10⁵).
+- **H-bf partly supported:** test 1.31 % with all intervals containing or below 1 %, but 4.4 % on validation with the wind-down block.
+- **H-bg confirmed** for I3 and I4 (vs S and V).
+- **H-bh refuted:** detected I4 events are not found earlier (7.5–15 h vs 7–11 h); more drifts are detected.
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #7, branch kept). Persistent faults: E / E-0.01 on S; best compromise: E-0.2.
+
+### Next Steps
+
+1. `method/08-benchmarks`: Isolation Forest, LOF, autoencoder; empirical validation thresholds; contribution protocol where
+   possible; report the D22 interior metric.
+2. Final comparison on `main`: consider combined detectors (S or V + a chart on S).
+
+### References
+
+- Branch `method/07-mewma`: `reports/mewma/RESULTS.md`, `notebooks/07_mewma/01_evaluation.ipynb`
+- Lowry, C. A., Woodall, W. H., Champ, C. W. & Rigdon, S. E. (1992). A multivariate exponentially weighted moving average control
+  chart. *Technometrics* 34(1), 46–53.
+- Crosier, R. B. (1988). Multivariate generalizations of cumulative sum quality-control schemes. *Technometrics* 30(3), 291–303.
+- Related: EXP-2026-10-25-013 (method 06), EXP-2026-10-25-011 (structure check).
