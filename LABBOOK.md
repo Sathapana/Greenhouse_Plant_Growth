@@ -22,6 +22,7 @@
 | [EXP-2026-10-25-003](#exp-2026-10-25-003) | 2026-10-25 | EDA step 7 — physics features and disease-risk windows | completed | Physics features redundant with X; RH > 90 % sourced, duration not → risk window RH > 90 % ≥ 4 h proposed (D16) |
 | [EXP-2026-10-25-004](#exp-2026-10-25-004) | 2026-10-25 | EDA step 8 — compartment comparison, pooling, start-up phase | completed | Normal is strategy-specific; pooled models trade sensitivity for apparent calibration → per-compartment (D17); start-up out of fitting (D18) |
 | [EXP-2026-10-25-005](#exp-2026-10-25-005) | 2026-10-25 | Protocol check — anomaly injection on the real test data | completed | I1/I4 discriminate; I3/I5 need dynamic/contextual methods; I2 redesigned (break size as magnitude); D19 proposed |
+| [EXP-2026-10-25-006](#exp-2026-10-25-006) | 2026-10-25 | Method 01 — univariate bands (baseline for H1) | completed | Primary G calibrated (test 0.45–0.88 % at 1 %); in-band I2 at chance (H1 premise); regime bands ≈ 3× over nominal |
 
 ---
 
@@ -1253,3 +1254,82 @@ I1 top-1 attribution 0.95–1.00. I2 v2 realised size medians 0.65/1.29/1.74/2.1
 - `notebooks/00_protocol/01_injection_check.ipynb`, `src/greenhouse_ad/injection.py`, `src/greenhouse_ad/metrics.py`,
   `src/greenhouse_ad/detectors/base.py`
 - Related: EXP-2026-10-25-002 (global Mahalanobis, calibration), EXP-2026-10-24-004 (univariate bands).
+
+---
+
+<a id="exp-2026-10-25-006"></a>
+## EXP-2026-10-25-006 — Method 01: univariate bands (baseline for H1)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-006
+status: completed
+protocol: protocol-v1
+branch: method/01-univariate-baseline (commit c753b2c)
+tags: [method-01, univariate, baseline, h1, calibration]
+```
+
+### Context
+
+First method under the frozen protocol. Per-variable bands with Bonferroni α/3 (`METHODOLOGY.md` §4.1), evaluated with the
+shared harness `greenhouse_ad.evaluate` (calibration, real faults, D19 injections with null control). Full results:
+`reports/univariate-baseline/RESULTS.md` on the branch; notebook `notebooks/01_univariate-baseline/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy (uv.lock)
+Seeds     : injection copy_seed base 0; bootstrap seed 0
+```
+
+### Objective
+
+**Goal:** Establish the reference point for H1 and the calibration baseline.
+
+**Hypotheses:**
+- **H-ag** Global Gaussian bands with Bonferroni α/3 are calibrated on clean test data (rate ≤ α within block-bootstrap CIs).
+- **H-ah** (§4.1 expectation) Bands catch I1 and miss I2 and I5.
+- **H-ai** Regime-conditional bands improve detection without losing calibration.
+
+### Operations
+
+Four variants — G (global Gaussian, **primary, declared before evaluation**), Q (global quantile), G|r, Q|r (per D13 regime) —
+each run through `evaluate_all` over the six compartments: α = 1 % and 0.1 %; 17 injected copies per compartment; I2 events
+split by whether injected values leave the training 99 % band.
+
+### Results
+
+- **Calibration (α = 1 %, test):** G 0.45–0.88 % (mean 0.62 %), all week-block CIs contain 1 %, ≈ 0.8 false alarms/day;
+  Q 0.17–2.70 %; G|r mean 2.68 %, Q|r 2.97 %. Validation with the wind-down block: G mean 3.2 % (Automatoes 6.5 %, Digilog 7.6 %);
+  without: 1.14 %. α = 0.1 %: G test 0.00–0.35 %.
+- **Real faults:** G/Q 6/7 (miss: one-row HumDef mismatch 2019-12-16 11:05); regime variants 7/7.
+- **Injection, G (recall vs null):** I1 0.16/0.64/0.88/1.00 (≤ 0.04); I2 0.09/0.20/0.16/0.33 (0.08–0.11); I3 ≈ null; I4
+  0.23/0.38/0.88/1.00 (≈ 0.22); I5 ≈ null. I2 inside the 99 % band: 0.05–0.10 vs null 0.09–0.13; leaving it: 0.33–0.62.
+- **Regime variants:** I5 PR-AUC 0.24–0.37 (G 0.04–0.07); I1 2σ recall 0.63 (G 0.16).
+
+### Interpretation
+
+- The primary baseline is honest: calibrated, cheap, and white-box. What it detects of correlation breaks it detects only
+  through out-of-range values — the H1 contrast branch 02 must beat.
+- Regime context carries real information (I5), but Gaussian/quantile bands per regime are ≈ 3× over nominal — the third time
+  this failure appears (EDA 03, EDA 06). Branch 05 has to solve calibration, not only sensitivity.
+
+### Negative Results
+
+- **H-ag confirmed** for G (and Q at the mean, with IUACAAS at 2.7 %).
+- **H-ah confirmed**, with the refinement that large I2 breaks are partly caught via out-of-band values.
+- **H-ai refuted:** regime bands gain sensitivity only at ≈ 3× the false-alarm rate.
+
+### Status & Summary
+
+- **Completed.** Baseline for H1 established; branch `method/01-univariate-baseline` ready for review/merge (D5).
+
+### Next Steps
+
+1. Review and merge `method/01` into `main` (pull request, D5) — on user request.
+2. `method/02-mahalanobis`: same harness; key test = I2 inside the band at calibrated α.
+
+### References
+
+- Branch `method/01-univariate-baseline`: `reports/univariate-baseline/RESULTS.md`, `notebooks/01_univariate-baseline/01_evaluation.ipynb`
+- Related: EXP-2026-10-24-004 (univariate bands in EDA), EXP-2026-10-25-005 (injection check).
