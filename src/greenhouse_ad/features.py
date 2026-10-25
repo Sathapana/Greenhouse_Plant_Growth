@@ -3,8 +3,8 @@
 X = {Tair, logit(Rhair/100), CO2air} (decisions D6, D11). Relative humidity is bounded at 100 %
 and strongly left-skewed; the logit makes it near-symmetric (EDA 03).
 
-Fitting uses only rows that are unflagged and non-missing in *all* monitored variables
-(``fit_mask``); the other rows stay in the evaluation sets (D7, D9).
+Fitting uses only rows that are unflagged and non-missing in *all* monitored variables and lie after the start-up
+weeks (``fit_mask``; D18); the other rows stay in the data and in the evaluation sets (D7, D9).
 
 C (``context``) = regime (D13: sun × lamps), controller clock, actuators (incl. heating-pipe temperatures,
 D6), computed light, climate set-points and outdoor weather. ``HumDef`` is a cross-check (QC), not context.
@@ -22,6 +22,7 @@ from greenhouse_ad.clean import X_VARS, controller_time
 X_COLS: tuple[str, ...] = ("Tair", "logit_rh", "CO2air")
 LOGIT_EPS = 1e-4   # clip RH/100 to [eps, 1 − eps]: RH = 100 % (saturated, valid) stays finite
 
+START_UP_END = pd.Timestamp("2019-12-30 23:00", tz="UTC")   # D18: 16–30 Dec (local) not used for fitting (EDA 08)
 SUN_IGLOB = 10.0   # W/m²; "sun" = outdoor global radiation above this (EDA 03, D13)
 REGIMES: tuple[str, ...] = ("night", "night+lamps", "day", "day+lamps")
 ACTUATOR_COLS: tuple[str, ...] = ("AssimLight", "VentLee", "Ventwind", "EnScr", "BlackScr", "co2_dos",
@@ -47,10 +48,14 @@ def monitored(df: pd.DataFrame) -> pd.DataFrame:
                         index=df.index)
 
 
-def fit_mask(df: pd.DataFrame) -> pd.Series:
-    """True where every monitored variable is present and unflagged (rows a detector may be fitted on)."""
+def fit_mask(df: pd.DataFrame, exclude_start_up: bool = True) -> pd.Series:
+    """True on rows a detector may be fitted on: every monitored variable present and unflagged, and (D18) not in the
+    start-up weeks. ``exclude_start_up=False`` reproduces the pre-D18 mask (EDA 05–08 notebooks)."""
     flagged = df[[f"qc_{v}" for v in X_VARS]].any(axis=1)
-    return (~flagged & df[list(X_VARS)].notna().all(axis=1)).rename("fit_ok")
+    ok = ~flagged & df[list(X_VARS)].notna().all(axis=1)
+    if exclude_start_up:
+        ok &= df.index >= START_UP_END
+    return ok.rename("fit_ok")
 
 
 def _above(x: pd.Series, threshold: float) -> pd.Series:

@@ -17,11 +17,13 @@ def test_logit_rh_values_and_bounds():
 
 
 def test_monitored_and_fit_mask():
-    df = pd.DataFrame({"Tair": [20.0, 21.0, np.nan], "Rhair": [80.0, 85.0, 90.0], "CO2air": [500.0, 600.0, 700.0],
-                       "qc_Tair": [False, False, True], "qc_Rhair": [False, True, False],
-                       "qc_CO2air": [False, False, False]})
+    idx = pd.DatetimeIndex(["2019-12-20 12:00", "2020-01-05 12:00", "2020-01-05 12:05", "2020-01-05 12:10"], tz="UTC")
+    df = pd.DataFrame({"Tair": [20.0, 20.0, 21.0, np.nan], "Rhair": [80.0, 80.0, 85.0, 90.0], "CO2air": [500.0, 500.0, 600.0, 700.0],
+                       "qc_Tair": [False, False, False, True], "qc_Rhair": [False, False, True, False],
+                       "qc_CO2air": [False, False, False, False]}, index=idx)
     assert tuple(monitored(df).columns) == X_COLS
-    assert fit_mask(df).tolist() == [True, False, False]
+    assert fit_mask(df).tolist() == [False, True, False, False]                     # row 0: start-up week (D18)
+    assert fit_mask(df, exclude_start_up=False).tolist() == [True, True, False, False]
 
 
 def test_bootstrap_degenerate_and_reproducible():

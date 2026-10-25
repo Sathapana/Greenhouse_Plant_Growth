@@ -77,7 +77,12 @@ Built by `features.monitored` (X), `features.fit_mask` (rows to fit on) and `fea
   separately, to report how each method degrades under drift.
 - Validation = clean data only, used to set thresholds.
 - Test = clean copy (for calibration) + injected copy (for detection).
-- Cross-compartment experiment: fit on compartment A, evaluate on compartment B.
+- **Unit of modelling (D17, EDA step 8):** one model per compartment — every detector is fitted and evaluated on its own
+  compartment; compartments are combined only at the metric level (§2.4). "Normal" is strategy-specific: a model borrowed
+  from another compartment alarms 0.07–28 % at α = 1 %, and pooled models are calibrated only by being wider (less sensitive).
+- **Fit mask (D18):** detectors are fitted on training rows that are unflagged and after the start-up weeks
+  (`features.fit_mask`; before 2019-12-30 23:00 UTC excluded); those rows stay in the data.
+- Cross-compartment experiment (robustness, not the main protocol): fit on compartment A, evaluate on compartment B.
 
 ### 2.3 Anomaly injection taxonomy
 

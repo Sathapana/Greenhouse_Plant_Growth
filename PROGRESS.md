@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (7/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) |
+| Phase 0 — EDA (`main`) | ✅ complete (8/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) · Step 8: per-compartment models (D17), start-up excluded from fitting (D18) |
 | Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask, `context`), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -27,16 +27,15 @@
 - [x] 5 Actuator response → regime definition sun × lamps (D13); pipes = context (D6); `humdef_mismatch` rule (D14) — 2026-10-25
 - [x] 6 Multivariate structure → Mahalanobis assumption diagnostics; wind-down kept in validation + sensitivity check (D15) — 2026-10-25
 - [x] 7 Physics features (VPD, dew point) → `physics.py`; risk window RH > 90 % ≥ 4 h (D16; RH limit sourced, duration a proxy) — 2026-10-25
-- [ ] 8 Compartment comparison → per-compartment vs pooled
+- [x] 8 Compartment comparison → per-compartment models (D17); start-up excluded from fitting (D18) — 2026-10-25
 
 ## Next actions
 
-1. ~~User decision: D16~~ → approved 2026-10-25; `physics.RISK_RH`, `RISK_MIN_DURATION`, `RISK_SENSITIVITY`, `risk_windows`.
-2. Literature TODO: full text of Baptista et al. 2012 (duration classes of RH > 90 %) and the Prenger & Ling OSU fact sheet
-   AEX-800 (VPD limits 0.2 / 0.43 kPa, so far only secondary citations).
-3. EDA step 8 — compartment comparison: per-compartment vs pooled (Q5, Q10), start-up phase (Q13).
-4. Shared pipeline still pending before `protocol-v1`: detector protocol (`detectors/base.py`), injection (I1–I5),
-   detection metrics (event recall, PR-AUC, delay, attribution).
+1. ~~User decisions: D17, D18~~ → approved 2026-10-25; `METHODOLOGY.md` §2.2 updated, D18 in `features.fit_mask`.
+2. Shared pipeline before `protocol-v1`: detector protocol (`detectors/base.py`), injection I1–I5 with ground-truth table
+   (magnitudes from EDA variability), detection metrics (event recall, PR-AUC, detection delay, attribution accuracy).
+3. Freeze `METHODOLOGY.md` §2, tag `protocol-v1`, create the method branches.
+4. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
 5. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
@@ -59,6 +58,8 @@
 | D14 | 2026-10-25 | New hard-fault QC reason `humdef_mismatch`: \|HumDef − `humidity_deficit`(Tair, Rhair)\| > 0.5 g/m³ → Tair and Rhair flagged (+ halo). Implemented in `clean.py` | HumDef is computed by the process computer from its own T/RH; it matches the logged values to rounding (≤ 0.07 g/m³) in all AI compartments. Disagreement = logged values are not what the controller saw. Catches Q11 (2020-01-08) and 2019-12-16; Reference real-fault events 6 → 7, rows 43 → 109; no flags elsewhere | Linear-ramp rule (fits only this one event); leave Q11 unflagged (it would contaminate fitting and miss a real fault in the test set) |
 | D15 | 2026-10-25 | **Keep** the final partial block (block 23, 2020-05-24 23:00 → 05-29 UTC, end-of-season CO₂ wind-down) in validation — no split change. Every method also reports calibration **without** it as a sensitivity check (`splits.wind_down_mask`) | EDA 06: four teams cut CO₂ enrichment in the last 1–2 weeks (daytime CO₂ 600–800 → ≈ 400–470 ppm); block 23 has 7.6–36.7 % exceedance at α = 1 % vs 0–4 % elsewhere and inflates empirical 99 % thresholds up to 1.9× χ²₃; without it the global model is near nominal (0.42–1.23 %). Keeping it is honest about deployment (strategies do change); the sensitivity check keeps the effect visible instead of hiding it | Separate `end` role excluded from validation (proposed, not chosen); per-compartment cut-off from the first CO₂ set-point drop; end the dataset on 15 May |
 | D16 | 2026-10-25 | H4 risk window = a run of **RH > 90 %** lasting **≥ 4 h** (unflagged rows; a missing or flagged row breaks the run; `physics.risk_windows`); always reported with sensitivity D = 1, 2, 6 h. VPD-based windows: TODO until a primary source is verified | RH > 90 %: Baptista et al. 2011/2012 (grey-mould risk levels for greenhouse tomato defined by duration of RH > 90 %) and NC State Extension (keep RH < 90 %). 4 h: lower bound of the 4–6 h free-water infection period (NC State) — a labelled proxy, since RH > 90 % does not imply free water and Baptista's duration classes could not be read. EDA 07: windows on 20–69 % of days, 5.5–21.7 % of time, present in every split set | VPD < 0.2 / < 0.43 kPa (Prenger & Ling; only secondary citations); D = 6 h (upper bound; 3–8× fewer windows than 1 h); no duration (any RH > 90 % row) |
+| D17 | 2026-10-25 | **One model per compartment** — every detector is fitted and evaluated on its own compartment; compartments are combined only at the metric level (§2.4). Fit-on-A / evaluate-on-B stays a robustness study (§2.2) | EDA 08: levels, spreads and correlations differ by strategy (ρ(T, CO₂) −0.25 … +0.26); a borrowed model alarms 0.07–28 % instead of ≈ 1 % (own 0.42–1.23 %); Reference does not transfer to AI compartments (0.07–10.8 %) or back (0.77–13.6 %); pooled models look calibrated (0.09–1.80 %) only because Σ̂ is wider — faults must be 1.15–1.67× larger to be detected | Pooled over all six; pooled over the AI teams; shape-pooled (own mean/sd, pooled correlation: 1.06–1.45× sensitivity loss); Reference as the normal model |
+| D18 | 2026-10-25 | Exclude the **start-up weeks** (before 2019-12-30 23:00 UTC, i.e. 16–30 Dec local) from fitting — fit mask only, rows stay in the data (D7); `features.START_UP_END`, `fit_mask(exclude_start_up=True)` | EDA 08: atypical (1.7–29.7 % exceedance under a model without them), widen Σ̂ by up to 1.85× in one direction, lie entirely in training blocks 0–1 so no held-out week resembles them; held-out calibration stays near nominal (0.38–1.55 % vs 0.42–1.23 %). Cost: 15.6 % of training rows | Keep them (wider, less sensitive models); cut later, e.g. 8 Jan (the RH ramp continues into January — removes more training data for a soft boundary); per-compartment cut-offs |
 
 ## Open questions (to be answered by EDA)
 
@@ -66,15 +67,15 @@
 - ~~Q2 Is there a reference compartment run by growers?~~ → yes, `Reference` (Dutch commercial growers)
 - ~~Q3 Which regimes matter: lamps on/off, day/night, both?~~ → both: sun × lamps (D13, EDA 05)
 - ~~Q4 Autocorrelation decay time → gap buffer and resampling step?~~ → anomaly ρ < 0.1 within 2.6–4.1 h; 1-day buffer, keep 5 min (D12, EDA 04)
-- Q5 Per-compartment or pooled "normal" model? (step 8)
+- ~~Q5 Per-compartment or pooled "normal" model?~~ → per compartment (D17, EDA 08)
 - ~~Q6 Branches merged back into `main` when finished?~~ → yes (D5)
 - ~~Q7 Heating-pipe temperatures: monitored (X) or context (C)?~~ → context: zero-coded, commanded, react to Tair (EDA 05)
 - ~~Q8 AICU CO₂ ≥ 2000 ppm: sensor ceiling or deliberate dosing? Tair > 35 °C episodes: strategy or fault?~~ → ceiling (censored); strategy (EDA 02, `DATA_DICTIONARY.md` §7)
 - ~~Q9 Why do 828 Reference rows have lamps on but zero computed lamp PAR?~~ → LED intensities NaN ⇒ computed PAR 0; artefact in 5 of 6 compartments (EDA 02)
-- Q10 Fit "normal" on the Reference compartment (human-managed) or per compartment? (step 8)
+- ~~Q10 Fit "normal" on the Reference compartment (human-managed) or per compartment?~~ → per compartment; Reference does not transfer (D17, EDA 08)
 - ~~Q11 Reference 2020-01-08: Tair ramps smoothly to 34.3 °C in January then drops 11 °C in 5 min, next to an RH glitch — measuring-box fault (e.g. aspiration fan) or real? Not flagged by the rules.~~ → measurement fault: HumDef and the control actions contradict the logged Tair for ≈ 3.5 h; flagged by `humdef_mismatch` (D14, EDA 05)
 - ~~Q12 One-sample CO₂ spikes (`co2_spike`, mostly AICU at night): dosing plume at the sensor or sampling fault?~~ → dosing plumes: all upward, 98 % during dosing; D9 "suspect" stands (EDA 05)
-- Q13 Start-up phase (16–30 Dec, low RH 62–77 %, young crop): exclude from fitting "normal"? (step 4/8)
+- ~~Q13 Start-up phase (16–30 Dec, low RH 62–77 %, young crop): exclude from fitting "normal"?~~ → yes, fit mask only (D18, EDA 08)
 
 ## Log
 
@@ -140,3 +141,9 @@
   NC State); duration classes and VPD limits are not → D16 proposed (RH > 90 % ≥ 4 h, sensitivity 1–6 h). RH > 90 % in 12–30 % of
   rows, mostly at night: humid nights are normal operation, so H4 can only show whether detectors flag *unusual* humid
   episodes. D16 approved (constants + `risk_windows` in `physics.py`, tests 28 pass). Lab book: EXP-2026-10-25-003.
+- **EDA step 8 done — EDA phase complete** (`08_compartments.ipynb`): "normal" is strategy-specific — a model borrowed from
+  another compartment alarms 0.07–28 % (own 0.42–1.23 %); Reference does not transfer (Q10). Pooled models look calibrated only
+  by being wider (faults 1.15–1.67× larger needed) → D17 proposed (per-compartment models). Start-up weeks atypical, training-only,
+  widen Σ̂ up to 1.85× → D18 proposed (exclude from fitting). Lab book: EXP-2026-10-25-004.
+- **D17, D18 approved.** D18 implemented in `features.fit_mask` (`START_UP_END`; tests 28 pass). Notebooks 05–08 were run with
+  the pre-D18 mask; `fit_mask(d, exclude_start_up=False)` reproduces their numbers.

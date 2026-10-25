@@ -20,6 +20,7 @@
 | [EXP-2026-10-25-001](#exp-2026-10-25-001) | 2026-10-25 | EDA step 5 — actuator response, regimes, pipe role, open fault questions | completed | Regimes = sun × lamps (D13); pipes = context (D6); 2020-01-08 ramp = measurement fault → `humdef_mismatch` rule (D14); CO₂ spikes = dosing plumes |
 | [EXP-2026-10-25-002](#exp-2026-10-25-002) | 2026-10-25 | EDA step 6 — multivariate structure and Mahalanobis assumptions | completed | Regime models worsen Gaussian calibration; global model near nominal except an end-of-season CO₂ wind-down week (D15) |
 | [EXP-2026-10-25-003](#exp-2026-10-25-003) | 2026-10-25 | EDA step 7 — physics features and disease-risk windows | completed | Physics features redundant with X; RH > 90 % sourced, duration not → risk window RH > 90 % ≥ 4 h proposed (D16) |
+| [EXP-2026-10-25-004](#exp-2026-10-25-004) | 2026-10-25 | EDA step 8 — compartment comparison, pooling, start-up phase | completed | Normal is strategy-specific; pooled models trade sensitivity for apparent calibration → per-compartment (D17); start-up out of fitting (D18) |
 
 ---
 
@@ -1052,3 +1053,101 @@ Share of time in 4-h windows by set: train 4.7–20.0 %, val 7.0–21.9 %, test 
 - O'Neill T.M., Shtienberg D., Elad Y. (1997). Effect of some host and microclimate factors on infection of tomato stems by
   *Botrytis cinerea*. *Plant Disease* 81:36–40. https://doi.org/10.1094/PDIS.1997.81.1.36
 - Related: EXP-2026-10-25-001 (HumDef consistency, `humdef_mismatch`).
+
+---
+
+<a id="exp-2026-10-25-004"></a>
+## EXP-2026-10-25-004 — EDA step 8: compartment comparison, pooled vs per-compartment, start-up phase
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-004
+status: completed
+tags: [eda, compartments, pooling, transfer, start-up, calibration, sensitivity]
+```
+
+### Context
+
+Last EDA step. Open questions: Q5 (per-compartment or pooled "normal"?), Q10 (can the grower-run Reference compartment
+define "normal"?), Q13 (exclude the start-up phase 16–30 Dec from fitting?). Notebook: `notebooks/00_eda/08_compartments.ipynb`.
+Yardstick: global Gaussian Mahalanobis on X = {Tair, logit RH, CO2air} (EDA 06), fitted on unflagged training rows of the
+blocked split; rates of D² > χ²₃(0.99) on held-out rows, with and without the wind-down block (D15).
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy (uv.lock)
+Code      : notebook only; executed end-to-end with jupyter nbconvert --execute --inplace (outputs saved)
+```
+
+### Objective
+
+**Goal:** Decide the unit of modelling (compartment vs pooled) and the treatment of the start-up phase.
+
+**Hypotheses:**
+- **H-aa** Compartments share one "normal": a model fitted on one compartment is calibrated on another.
+- **H-ab** A pooled model is as good as per-compartment models (calibrated without loss of sensitivity).
+- **H-ac** Including the start-up weeks in fitting degrades held-out calibration.
+
+### Operations
+
+1. Training means, standard deviations and correlations per compartment; 7-day means of X over the season.
+2. Transfer matrix: model fitted on A, false-alarm rate on B's held-out rows (6 × 6), with and without the wind-down block.
+3. Pooled (6 compartments), pooled AI (5) and shape-pooled (own mean and sd, pooled correlation) models per compartment:
+   rate with week-block 95 % CI; generalised eigenvalues λ of Σ_model⁻¹Σ_own; worst-direction detection shift 1/√λ_min.
+4. Start-up = before 2019-12-30 23:00 UTC (Q13: 16–30 Dec): daily means of the first five weeks; exceedance of start-up
+   rows under a model fitted without them; held-out and January rates with vs without start-up in fitting; λ range.
+
+### Results
+
+**Differences.** Mean CO₂ 599–757 ppm, CO₂ sd 115–187 ppm, Tair sd 3.0–4.7 °C; ρ(T, RH) −0.22 … −0.54;
+ρ(T, CO₂) −0.25 (Digilog) … +0.26 (Automatoes).
+
+**Transfer (α = 1 %, without wind-down).** Own model 0.42–1.23 %; foreign models 0.07–28.4 % (median per target 0.35–4.81 %).
+Reference model on AI compartments 0.07–10.79 %; AI models on Reference 0.77–13.63 %.
+
+**Pooling (without wind-down).**
+
+| Variant | rate % | worst-direction shift 1/√λ_min |
+|---------|--------|--------------------------------|
+| own | 0.42–1.23 | 1.00 |
+| pooled | 0.09–1.80 | 1.15–1.67 |
+| pooled AI | 0.15–1.61 | 1.18–1.64 |
+| shape-pooled | 0.24–0.90 | 1.06–1.45 |
+
+**Start-up.** 15.6 % of training rows. Under a model without them, 1.7–29.7 % of start-up rows exceed the threshold.
+Held-out rate with / without start-up in fitting: 0.42–1.23 % / 0.38–1.55 % (per compartment −0.09 … +0.94 pp:
+up in 3, down in 2, unchanged in 1); λ(Σ_without⁻¹Σ_with) up to 1.18–1.85. 16–19 Dec nearly identical in all compartments; RH keeps
+rising into the second week of January.
+
+### Interpretation
+
+- Each control strategy produces its own "normal": a borrowed model is either flooded with alarms or blind. The grower
+  compartment is not a reference distribution for the AI compartments.
+- Pooling hides this as apparent calibration: a wider Σ̂ alarms at about the right rate on clean data but needs larger
+  faults to fire (up to 1.67× in the worst direction). Calibration must always be read together with sensitivity.
+- The start-up weeks are an atypical, training-only period (blocks 0–1); fitting on them widens Σ̂ without helping any
+  held-out week. The boundary is soft (a ramp into January); 30 Dec removes the most atypical part.
+
+### Negative Results
+
+- **H-aa refuted** (0.07–28 % instead of ≈ 1 %).
+- **H-ab refuted**: pooled models trade sensitivity for apparent calibration.
+- **H-ac refuted as stated**: including start-up does not degrade held-out calibration (excluding it moves rates by at most
+  +0.94 pp, towards nominal for Automatoes); its cost is sensitivity (wider Σ̂), not calibration.
+
+### Status & Summary
+
+- **Completed — EDA phase complete (8/8).** Proposed: **D17** per-compartment models (pool only at the metric level;
+  transfer stays a robustness study), **D18** exclude 16–30 Dec from fitting (fit mask only; rows kept).
+
+### Next Steps
+
+1. ~~User decisions on D17, D18~~ → approved 2026-10-25; D18 implemented in `features.fit_mask` (this entry used the
+   pre-D18 mask, reproducible with `exclude_start_up=False`).
+2. Finish the shared pipeline (detector protocol, injection I1–I5, detection metrics), freeze §2 and tag `protocol-v1`.
+
+### References
+
+- `notebooks/00_eda/08_compartments.ipynb`
+- Related: EXP-2026-10-25-002 (global model calibration, wind-down), EXP-2026-10-24-004 (start-up phase noted, Q13).
