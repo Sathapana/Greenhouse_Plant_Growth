@@ -12,7 +12,7 @@
 | `method/01-univariate-baseline` | ✅ merged into `main` (PR #1) | `protocol-v1` | Primary G: test 0.45–0.88 % at α = 1 %; real faults 6/7; I1 0.16→1.00; in-band I2 at chance (H1 premise); I3/I5 at chance; regime bands ≈ 3× over nominal (EXP-2026-10-25-006) |
 | `method/02-mahalanobis` | ✅ merged into `main` (PR #2) | `protocol-v1` | Primary M: test 0.29–1.07 % at α = 1 % (conservative, test D² below χ²₃); real faults 6/7; in-band I2 0.19 vs G 0.08 (paired +0.11, H1 supported, small effect); H2 not supported; validation thresholds rejected (D15) (EXP-2026-10-25-007) |
 | `method/03-robust-mcd` | ✅ merged into `main` (PR #3) | `protocol-v1` | Negative: MCD drops 10–16 % of training rows, concentrated in day regime / midday / spring (normal is a mixture, not contaminated); R75 test 0.57–5.59 % at α = 1 % (mean 2.5 %), R50 9.2 %; in-band I2 excess vs M +0.03 (CI −0.01–0.07); real faults 6/7 (EXP-2026-10-25-008) |
-| `method/04-pca-mspc` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/04-pca-mspc` | ✅ merged into `main` (PR #4) | `protocol-v1` | H3 not supported: PRESS selects k = 1 (no low-dim. structure); calibrated (test mean 0.51 %); P\* detects less than M (in-band I2 excess −0.07 vs M), P2 ≈ M; SPE does not single out I2; attribution 0.75 vs M 0.86; SPE unattributable at k = p − 1 (EXP-2026-10-25-010) |
 | `method/05-regime-conditional` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/06-residual-based` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 | `method/07-mewma` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
@@ -37,12 +37,14 @@
 4. ~~`method/02-mahalanobis`~~ → evaluated 2026-10-25 (EXP-2026-10-25-007); merged into `main` via PR #2 (D5).
 5. ~~`method/03-robust-mcd`~~ → evaluated 2026-10-25 (EXP-2026-10-25-008); merged into `main` via PR #3 (D5). Answer: no — the
    robust Σ̂ rejects normal daytime/spring operation.
-6. `method/04-pca-mspc`: merge `main` into the branch first; detector, notebook, `RESULTS.md` (classical covariance; does SPE
-   isolate correlation breaks better than RBC on D²?).
+6. ~~`method/04-pca-mspc`~~ → evaluated 2026-10-25 (EXP-2026-10-25-010); merged into `main` via PR #4 (D5). Answer: no — H3
+   not supported; static global models exhausted, M (method 02) stays the reference.
 7. ~~Check the Automatoes week 2020-01-19 → 01-26~~ → CO₂-enrichment trial (set-point 1000 ppm, 01-21 12:30 → 01-27 14:05 UTC),
    not a fault (EXP-2026-10-25-009); D20 approved 2026-10-25: kept in training, no protocol change.
-8. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-9. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+8. `method/05-regime-conditional`: merge `main` into the branch first; detector, notebook, `RESULTS.md`. Must keep the regime
+   sensitivity (I5) without the ≈ 3× false-alarm rate of regime bands / regime Gaussians, and narrow the day/season structure.
+9. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+10. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -184,3 +186,7 @@
   is a CO₂-enrichment trial — `co2_sp` 700 → 1000 ppm from 2020-01-21 12:30 to 01-27 14:05 UTC, CO₂ tracks the set-point, no QC
   flag, no other compartment affected. Not a fault; D20 approved (keep in training, no protocol change). `DATA_DICTIONARY.md` §7 updated.
   Lab book: EXP-2026-10-25-009.
+- **Method 04 evaluated and merged** (branch commit `667824a`; PR #4, merge commit `495d7c0`): PCA-MSPC, T² (F limit) + SPE (Box),
+  Bonferroni over the two, RBC of the dominating statistic; k by element-wise PRESS = 1 in all compartments. Calibrated (test mean
+  0.51 %); P\* below M on I1/I2/I4 (in-band I2 excess −0.07, CI −0.10 – −0.04), P2 ≈ M. H3 not supported: I2 no more SPE-dominated
+  than I1/I4, attribution 0.75 vs 0.86 (M), SPE contributions tie at k = p − 1. Lab book: EXP-2026-10-25-010.

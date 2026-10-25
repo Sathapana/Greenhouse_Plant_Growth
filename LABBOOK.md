@@ -26,6 +26,7 @@
 | [EXP-2026-10-25-007](#exp-2026-10-25-007) | 2026-10-25 | Method 02 — global Mahalanobis distance (multivariate contrast for H1) | completed | Calibrated, conservative (test 0.29–1.07 % at 1 %); in-band I2 0.19 vs univariate 0.08 (H1, small effect); H2 not supported |
 | [EXP-2026-10-25-008](#exp-2026-10-25-008) | 2026-10-25 | Method 03 — robust Mahalanobis distance (MCD) | completed | Negative: MCD rejects sunny spring days (normal is a mixture, not contaminated); R75 2.5× nominal; no excess-recall gain over M |
 | [EXP-2026-10-25-009](#exp-2026-10-25-009) | 2026-10-25 | Training-data check — Automatoes week rejected by the MCD | completed | Not a fault: CO₂ set-point trial at 1000 ppm (01-21 → 01-27); kept in training (D20) |
+| [EXP-2026-10-25-010](#exp-2026-10-25-010) | 2026-10-25 | Method 04 — PCA-MSPC (T² and SPE; test of H3) | completed | H3 not supported: SPE does not isolate breaks, attribution 0.75 vs 0.86 (M); PRESS-k = 1 detects less than M; k = 2 ≈ M |
 
 ---
 
@@ -1612,3 +1613,102 @@ vents closed before / during / after; daily CO₂ of all six compartments; class
 
 - `notebooks/00_protocol/02_automatoes_co2_week.ipynb`
 - Related: EXP-2026-10-25-008 (method 03), EXP-2026-10-25-002 (EDA 06, D15), EXP-2026-10-24-003 (EDA 02, QC rules).
+
+---
+
+<a id="exp-2026-10-25-010"></a>
+## EXP-2026-10-25-010 — Method 04: PCA-MSPC (T² and SPE; test of H3)
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-010
+status: completed
+protocol: protocol-v1
+branch: method/04-pca-mspc (commit 667824a; merged into main via PR #4, 495d7c0)
+tags: [method-04, pca, mspc, t2, spe, h3, attribution, negative-result]
+```
+
+### Context
+
+Fourth method under the frozen protocol (`METHODOLOGY.md` §4.4), the direct test of H3. Methods 02–03 (EXP-2026-10-25-007/008)
+established the classical global Mahalanobis model M as the reference; EDA 06 found no low-dimensional structure in X
+(PCs 45–52 / 26–40 / 8–25 %). Full results: `reports/pca-mspc/RESULTS.md`; notebook `notebooks/04_pca-mspc/01_evaluation.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1
+Seeds     : injection copy_seed base 0; bootstrap seed 0
+```
+
+### Objective
+
+**Goal:** Test whether splitting the multivariate score into T² (in-model) and SPE (off-model) separates states and improves
+the explanation (H3), without losing detection.
+
+**Hypotheses:**
+- **H-ar** (H3a) Correlation breaks (I2) alarm predominantly through SPE, more often than spikes (I1) and drifts (I4).
+- **H-as** (H3b) Top-1 attribution of the primary PCA-MSPC is at least that of RBC on D² (M, 0.86).
+- **H-at** The primary variant detects in-band I2 breaks at least as well as M (paired excess difference CI including or above 0).
+
+### Operations
+
+`PCAMSPC`: standardisation and PCA on training rows; T² with the finite-sample F limit; SPE with Box's g·χ²_h (Jackson–Mudholkar
+for comparison); protocol score max(−log10 p_T², −log10 p_SPE), threshold −log10(α/2); `explain` = RBC of the dominating
+statistic. Variants **P\*** (k per compartment by element-wise PRESS on clean validation rows, k ∈ {1, 2}; **primary, declared
+before evaluation**) and P2 (k = 2). M and G re-run on the same seeded injections. Per-statistic calibration at α/2; for every
+detected injected event the injected copy is rebuilt with the harness seed and the dominating statistic and the T²-/SPE-RBC
+top-1 are read at the first alarm. Paired in-band I2 comparison (2000 bootstrap resamples of events).
+
+### Results
+
+- **Structure / k:** eigenvalues 48–57 / 24–37 / 7–21 % of standardised variance; PRESS selects k = 1 in all six compartments (also
+  without the wind-down block); in Reference, Automatoes and Digilog PRESS(k = 1) 1.11–1.26 > PRESS(k = 0) 1.06–1.17.
+- **Limits:** F limit = χ²_k to 3 decimals; Box vs Jackson–Mudholkar 0.3–4.3 % apart for k = 2, 1–21 % for k = 1.
+  P\* T² rate on clean test 0.00 % at α/2 in every compartment.
+- **Calibration (α = 1 %, test):** P\* 0.00–0.98 % (mean 0.51 %), P2 0.04–0.81 % (mean 0.48 %), none above nominal; validation
+  P\* 2.2 % (M 3.4 %), without wind-down 0.72 %.
+- **Real faults:** 6/7 for every variant; at P\*'s first alarm SPE dominates in 4, T² in 2.
+- **Injection:** P\* below M on I1, I2, I4 (I1 3σ 0.44 vs 0.80; I2 2σ 0.35 vs 0.60; I4 3σ 0.70 vs 0.96; PR-AUC lower at every
+  magnitude); P2 within ±0.07 of M in PR-AUC and excess recall.
+- **In-band I2 (355 events):** P\* excess 0.02 (−0.01–0.04), paired vs M −0.07 (−0.10 – −0.04); P2 excess 0.11 (0.07–0.16),
+  vs M +0.03 (−0.00–0.06).
+- **Dominating statistic (share SPE):** P\* I2 1.00, I1 0.87–1.00, I4 0.87–1.00; P2 I2 0.54–0.66, I1 0.72–0.88, I4 0.58–0.78.
+- **Attribution top-1:** P\* 0.75 (542 events; SPE-dominated 0.66–0.89, T²-dominated 0.44); P2 0.29 (705; SPE-dominated 0.05–0.16,
+  T²-dominated 0.63–0.98); M 0.86, G 0.90. For k = p − 1 the SPE-RBC of all variables are equal (spread < 10⁻¹¹).
+
+### Interpretation
+
+- At p = 3 without low-dimensional structure, T² and SPE are a re-weighting of the same three directions. The unweighted SPE
+  (k = 1: t₂² + t₃²) discards the variance information that makes D² sensitive, and T² on a tail-less PC1 spends α/2 for nothing.
+- With one residual direction (k = p − 1) SPE alarms are not attributable at all: reconstructing any single variable removes
+  the residual — a structural limit of contribution analysis, not an implementation issue.
+- PRESS selects the best predictor of the variables, which is not the best detector.
+
+### Negative Results
+
+- **H-ar refuted:** I2 is no more SPE-dominated than I1/I4 (P2: less).
+- **H-as refuted:** 0.75 (P\*) and 0.29 (P2) vs 0.86 for RBC on D².
+- **H-at refuted for P\*** (−0.07, CI excludes 0); P2 equals M.
+- Overall **H3 is not supported** for these data.
+
+### Status & Summary
+
+- **Completed and merged** into `main` (PR #4, branch kept). M (method 02) remains the reference global model; the static global
+  family (methods 02–04) is exhausted.
+
+### Next Steps
+
+1. `method/05-regime-conditional`: merge `main` into the branch; must keep regime sensitivity (I5) without the ≈ 3× false-alarm
+   rate of regime bands (method 01) and regime Gaussians (EDA 06), and narrow the day/season structure exposed by the MCD (method 03).
+2. Keep `pca_mspc.py` for a possible larger residual vector in branch 06.
+
+### References
+
+- Branch `method/04-pca-mspc`: `reports/pca-mspc/RESULTS.md`, `notebooks/04_pca-mspc/01_evaluation.ipynb`
+- Box, G. E. P. (1954). Some theorems on quadratic forms applied in the study of analysis of variance problems, I. *Ann. Math. Statist.* 25(2), 290–302.
+- Jackson, J. E. & Mudholkar, G. S. (1979). Control procedures for residuals associated with principal component analysis. *Technometrics* 21(3), 341–349.
+- Nomikos, P. & MacGregor, J. F. (1995). Multivariate SPC charts for monitoring batch processes. *Technometrics* 37(1), 41–59.
+- Bro, R., Kjeldahl, K., Smilde, A. K. & Kiers, H. A. L. (2008). Cross-validation of component models: a critical look at current methods. *Anal. Bioanal. Chem.* 390, 1241–1251.
+- Alcalá, C. F. & Qin, S. J. (2009). Reconstruction-based contribution for process monitoring. *Automatica* 45(7), 1593–1600.
+- Related: EXP-2026-10-25-002 (EDA 06), EXP-2026-10-25-007 (method 02), EXP-2026-10-25-008 (method 03).
