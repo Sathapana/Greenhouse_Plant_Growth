@@ -1,0 +1,48 @@
+import numpy as np
+import pandas as pd
+
+from greenhouse_ad.features import X_COLS, fit_mask, logit_rh, monitored
+from greenhouse_ad.metrics import block_bootstrap_ci, rate_with_ci
+from greenhouse_ad.splits import ORIGIN
+
+
+def test_logit_rh_values_and_bounds():
+    out = logit_rh(np.array([50.0, 100.0, np.nan]))
+    assert out[0] == 0.0
+    assert np.isfinite(out[1]) and out[1] > 9                                        # saturated air stays finite
+    assert np.isnan(out[2])
+    s = logit_rh(pd.Series([60.0, 80.0], index=[3, 4]))
+    assert list(s.index) == [3, 4] and s.is_monotonic_increasing
+
+
+def test_monitored_and_fit_mask():
+    df = pd.DataFrame({"Tair": [20.0, 21.0, np.nan], "Rhair": [80.0, 85.0, 90.0], "CO2air": [500.0, 600.0, 700.0],
+                       "qc_Tair": [False, False, True], "qc_Rhair": [False, True, False],
+                       "qc_CO2air": [False, False, False]})
+    assert tuple(monitored(df).columns) == X_COLS
+    assert fit_mask(df).tolist() == [True, False, False]
+
+
+def test_bootstrap_degenerate_and_reproducible():
+    groups = np.repeat(np.arange(20), 10)
+    assert block_bootstrap_ci(np.zeros(200), groups) == (0.0, 0.0)
+    hits = np.random.default_rng(1).random(200) < 0.1
+    assert block_bootstrap_ci(hits, groups) == block_bootstrap_ci(hits, groups)
+
+
+def test_clustered_hits_give_wider_interval_than_scattered():
+    # same rate (5 %), but all hits in one of 20 groups vs spread evenly
+    groups = np.repeat(np.arange(20), 100)
+    clustered = groups == 0
+    scattered = np.arange(2000) % 20 == 0
+    lo_c, hi_c = block_bootstrap_ci(clustered, groups)
+    lo_s, hi_s = block_bootstrap_ci(scattered, groups)
+    assert hi_s - lo_s < 1e-12 and hi_c - lo_c > 0.05
+
+
+def test_rate_with_ci_contains_rate():
+    idx = pd.date_range(ORIGIN, periods=288 * 28, freq="5min")
+    hits = pd.Series(np.random.default_rng(2).random(len(idx)) < 0.02, index=idx)
+    r = rate_with_ci(hits)
+    assert r["n"] == len(idx)
+    assert r["day_lo"] <= r["rate"] <= r["day_hi"] and r["week_lo"] <= r["rate"] <= r["week_hi"]

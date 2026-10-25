@@ -8,7 +8,7 @@
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
 | Phase 0 — EDA (`main`) | 🔄 in progress (4/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) |
-| Shared pipeline + `protocol-v1` (`main`) | ⏳ not started | — | — |
+| Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
 | `method/03-robust-mcd` | ⬜ not created | — | — |
@@ -31,7 +31,7 @@
 
 ## Next actions
 
-1. D12 approved 2026-10-24 (`METHODOLOGY.md` §2.2/§2.4 updated). Implement the blocked split, `logit_rh` and block-bootstrap intervals in the shared pipeline (before `protocol-v1`).
+1. ~~Implement the blocked split, `logit_rh` and block-bootstrap intervals in the shared pipeline~~ → done 2026-10-25 (see Log).
 2. Confirm or amend D6 (monitored vs context variables).
 3. EDA step 5 — actuator response (lags, regimes; Q3, Q7, Q11, Q12).
 4. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
@@ -102,3 +102,10 @@
   anomaly memory ρ < 0.1 within 2.6–4.1 h, daily levels persist ≥ 1 week; buffer 0–3 days changes exceedance ≤ 0.5 pp
   (adjacent days slightly optimistic); 15/30-min resampling hides the Tair faults; alarm n_eff ≈ 200–1,800 → week-block CIs
   ≈ 10× i.i.d., and they include 1 % for the step-3 baseline in all compartments. D12 approved. Lab book: EXP-2026-10-24-005.
+
+### 2026-10-25
+- **Shared pipeline, first part** (`main`): `src/greenhouse_ad/features.py` (`monitored` → X = Tair, `logit_rh`, CO2air; `fit_mask`),
+  `splits.py` (`blocked_split` 7-day T·T·T·V·Te with 1-day buffer, fixed origin 2019-12-15 23:00 UTC; `chronological_split` for the
+  robustness run), `metrics.py` (`block_bootstrap_ci`, `rate_with_ci`: day- and week-block intervals, B = 2000, seed 0) + tests (18 pass).
+  Verified on real data: shares 57.8 / 19.9 / 16.9 / 5.4 % and the EDA-04 baseline rates reproduce exactly
+  (0.86 / 1.02 / 2.39 / 4.30 / 1.62 / 0.66 %); intervals differ by ≤ 0.2 pp (per-call seed, days counted from the split origin).
