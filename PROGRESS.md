@@ -9,14 +9,14 @@
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
 | Phase 0 — EDA (`main`) | ✅ complete (8/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) · Step 8: per-compartment models (D17), start-up excluded from fitting (D18) |
 | Shared pipeline + `protocol-v1` (`main`) | ✅ frozen 2026-10-25 | `protocol-v1` | `io`, `clean`, `features` (X, fit mask, context), `splits`, `physics`, `metrics` (calibration + detection), `injection` (I1–I5), `detectors/base.py` (protocol); injection check EXP-2026-10-25-005 |
-| `method/01-univariate-baseline` | ⬜ not created | — | — |
-| `method/02-mahalanobis` | ⬜ not created | — | — |
-| `method/03-robust-mcd` | ⬜ not created | — | — |
-| `method/04-pca-mspc` | ⬜ not created | — | — |
-| `method/05-regime-conditional` | ⬜ not created | — | — |
-| `method/06-residual-based` | ⬜ not created | — | — |
-| `method/07-mewma` | ⬜ not created | — | — |
-| `method/08-benchmarks` | ⬜ not created | — | — |
+| `method/01-univariate-baseline` | 🔄 in progress | `protocol-v1` | — |
+| `method/02-mahalanobis` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/03-robust-mcd` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/04-pca-mspc` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/05-regime-conditional` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/06-residual-based` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/07-mewma` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
+| `method/08-benchmarks` | ⬜ created (from `protocol-v1`) | `protocol-v1` | — |
 
 ### EDA checklist (`METHODOLOGY.md` §3)
 
@@ -32,9 +32,10 @@
 ## Next actions
 
 1. ~~User decision: D19~~ → approved 2026-10-25; `METHODOLOGY.md` §2.3–2.4 updated, §2 frozen (v1.0), tag `protocol-v1`.
-2. Create the eight method branches `method/NN-<name>` from `protocol-v1` (on user request) and start `method/01-univariate-baseline`.
-3. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-4. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+2. ~~Create the eight method branches~~ → created 2026-10-25 from `protocol-v1` (local; not yet pushed).
+3. `method/01-univariate-baseline`: detector, notebook, `RESULTS.md` (evaluation via `greenhouse_ad.evaluate`).
+4. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+5. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -153,3 +154,9 @@
   size instead of duration — the first version was invisible to any method); `event_detection` time-zone bug fixed.
   D19 proposed. Lab book: EXP-2026-10-25-005.
 - **D19 approved; protocol frozen.** `METHODOLOGY.md` v1.0 (§2.3 parameters, §2.4 detection rules); tag `protocol-v1`.
+- **Method branches created** from `protocol-v1` (all eight, local). **Evaluation harness** on `main`: `greenhouse_ad.evaluate`
+  (`load`, `evaluate`, `evaluate_all`) runs §2 unchanged — calibration (val, val w/o wind-down, test; α = 1 %, 0.1 %),
+  real-fault events, all D19 injected copies with null control; optional `calibrate(X_val, C_val)` hook for empirical
+  thresholds. Shared code, not a protocol change → no tag bump; merged into each branch. Tests 37 pass.
+  Conventions: lab-book entries for method work are written on `main` (like PROGRESS); a branch may add
+  `tests/test_detector_<method>.py` besides the three files of rule 3.
