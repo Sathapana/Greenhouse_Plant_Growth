@@ -37,3 +37,59 @@ def rate_with_ci(hits: pd.Series, origin: pd.Timestamp = ORIGIN, n_boot: int = N
     week_ci = block_bootstrap_ci(hits, day // BLOCK_DAYS, n_boot, level, seed)
     return {"rate": float(np.mean(hits)), "n": len(hits),
             "day_lo": day_ci[0], "day_hi": day_ci[1], "week_lo": week_ci[0], "week_hi": week_ci[1]}
+
+
+# --- Detection metrics (injected test copies; METHODOLOGY.md §2.4) -------------------------------------------------
+# An event counts as detected if an alarm occurs between its start and its end + DETECTION_TOLERANCE (smoothing
+# detectors such as MEWMA react after a short fault has ended). Proposed with the injection parameters (D19).
+DETECTION_TOLERANCE = pd.Timedelta("1h")
+
+
+def alarm_runs(alarms: pd.Series) -> pd.DataFrame:
+    """Consecutive alarm rows merged into runs: columns start, end, rows."""
+    a = alarms.fillna(False).astype(bool)
+    run = (a != a.shift()).cumsum()[a]
+    if run.empty:
+        return pd.DataFrame(columns=["start", "end", "rows"])
+    return run.groupby(run).agg(start=lambda s: s.index[0], end=lambda s: s.index[-1], rows="size").reset_index(drop=True)
+
+
+def false_alarms_per_day(alarms: pd.Series) -> float:
+    """Alarm runs per day of evaluated time (grower-facing; one run = one notification)."""
+    days = len(alarms) * (alarms.index[1] - alarms.index[0]) / pd.Timedelta("1D")
+    return len(alarm_runs(alarms)) / days
+
+
+def event_detection(alarms: pd.Series, truth: pd.DataFrame,
+                    tolerance: pd.Timedelta = DETECTION_TOLERANCE) -> pd.DataFrame:
+    """Per injected event (``truth`` from ``injection``): detected, first alarm time, delay from the event start."""
+    t = alarms.index[alarms.fillna(False).astype(bool).to_numpy()]
+    out = truth.copy()
+    first = []
+    for start, end in zip(truth["start"], truth["end"]):
+        i = t.searchsorted(start)
+        first.append(t[i] if i < len(t) and t[i] <= end + tolerance else pd.NaT)
+    out["first_alarm"] = pd.Series(first, index=out.index, dtype=alarms.index.dtype)   # keeps tz when nothing is detected
+    out["detected"] = out["first_alarm"].notna()
+    out["delay"] = out["first_alarm"] - out["start"]
+    return out
+
+
+def pr_auc(scores: pd.Series, labels: pd.Series) -> float:
+    """Point-wise average precision (area under the precision–recall curve) on rows with a score."""
+    from sklearn.metrics import average_precision_score
+    m = scores.notna()
+    return float(average_precision_score(labels[m].astype(bool), scores[m]))
+
+
+def attribution(contributions: pd.DataFrame, detection: pd.DataFrame, k: int = 1) -> pd.DataFrame:
+    """For detected single-variable events: is the injected variable among the top-``k`` contributions at the first
+    alarm? ``contributions`` from ``Detector.explain``; ``detection`` from ``event_detection``."""
+    out = detection[detection["detected"] & ~detection["variables"].str.contains(",")].copy()
+    tops = []
+    for ts in out["first_alarm"]:
+        row = contributions.loc[ts]
+        tops.append(",".join(row.nlargest(k).index))
+    out["top_variables"] = tops
+    out["correct"] = [v in top.split(",") for v, top in zip(out["variables"], out["top_variables"])]
+    return out

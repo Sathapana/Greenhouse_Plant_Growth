@@ -8,7 +8,7 @@
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
 | Phase 0 — EDA (`main`) | ✅ complete (8/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) · Step 8: per-compartment models (D17), start-up excluded from fitting (D18) |
-| Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask, `context`), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
+| Shared pipeline + `protocol-v1` (`main`) | ✅ frozen 2026-10-25 | `protocol-v1` | `io`, `clean`, `features` (X, fit mask, context), `splits`, `physics`, `metrics` (calibration + detection), `injection` (I1–I5), `detectors/base.py` (protocol); injection check EXP-2026-10-25-005 |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
 | `method/03-robust-mcd` | ⬜ not created | — | — |
@@ -31,12 +31,10 @@
 
 ## Next actions
 
-1. ~~User decisions: D17, D18~~ → approved 2026-10-25; `METHODOLOGY.md` §2.2 updated, D18 in `features.fit_mask`.
-2. Shared pipeline before `protocol-v1`: detector protocol (`detectors/base.py`), injection I1–I5 with ground-truth table
-   (magnitudes from EDA variability), detection metrics (event recall, PR-AUC, detection delay, attribution accuracy).
-3. Freeze `METHODOLOGY.md` §2, tag `protocol-v1`, create the method branches.
-4. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-5. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+1. ~~User decision: D19~~ → approved 2026-10-25; `METHODOLOGY.md` §2.3–2.4 updated, §2 frozen (v1.0), tag `protocol-v1`.
+2. Create the eight method branches `method/NN-<name>` from `protocol-v1` (on user request) and start `method/01-univariate-baseline`.
+3. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+4. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -60,6 +58,7 @@
 | D16 | 2026-10-25 | H4 risk window = a run of **RH > 90 %** lasting **≥ 4 h** (unflagged rows; a missing or flagged row breaks the run; `physics.risk_windows`); always reported with sensitivity D = 1, 2, 6 h. VPD-based windows: TODO until a primary source is verified | RH > 90 %: Baptista et al. 2011/2012 (grey-mould risk levels for greenhouse tomato defined by duration of RH > 90 %) and NC State Extension (keep RH < 90 %). 4 h: lower bound of the 4–6 h free-water infection period (NC State) — a labelled proxy, since RH > 90 % does not imply free water and Baptista's duration classes could not be read. EDA 07: windows on 20–69 % of days, 5.5–21.7 % of time, present in every split set | VPD < 0.2 / < 0.43 kPa (Prenger & Ling; only secondary citations); D = 6 h (upper bound; 3–8× fewer windows than 1 h); no duration (any RH > 90 % row) |
 | D17 | 2026-10-25 | **One model per compartment** — every detector is fitted and evaluated on its own compartment; compartments are combined only at the metric level (§2.4). Fit-on-A / evaluate-on-B stays a robustness study (§2.2) | EDA 08: levels, spreads and correlations differ by strategy (ρ(T, CO₂) −0.25 … +0.26); a borrowed model alarms 0.07–28 % instead of ≈ 1 % (own 0.42–1.23 %); Reference does not transfer to AI compartments (0.07–10.8 %) or back (0.77–13.6 %); pooled models look calibrated (0.09–1.80 %) only because Σ̂ is wider — faults must be 1.15–1.67× larger to be detected | Pooled over all six; pooled over the AI teams; shape-pooled (own mean/sd, pooled correlation: 1.06–1.45× sensitivity loss); Reference as the normal model |
 | D18 | 2026-10-25 | Exclude the **start-up weeks** (before 2019-12-30 23:00 UTC, i.e. 16–30 Dec local) from fitting — fit mask only, rows stay in the data (D7); `features.START_UP_END`, `fit_mask(exclude_start_up=True)` | EDA 08: atypical (1.7–29.7 % exceedance under a model without them), widen Σ̂ by up to 1.85× in one direction, lie entirely in training blocks 0–1 so no held-out week resembles them; held-out calibration stays near nominal (0.38–1.55 % vs 0.42–1.23 %). Cost: 15.6 % of training rows | Keep them (wider, less sensitive models); cut later, e.g. 8 Jan (the RH ramp continues into January — removes more training data for a soft boundary); per-compartment cut-offs |
+| D19 | 2026-10-25 | Injection and detection parameters (`injection.py`, `metrics.py`). Per compartment (D17): one injected copy of the test set per type × magnitude, ≤ 20 events, ≥ 12 h apart, only on test ∩ unflagged rows, seeds `copy_seed(compartment, kind, magnitude)` from 0; σ = training sd of the variable. **I1** spike ±k·σ, k ∈ {2, 3, 4, 6}, 1–3 steps · **I2** correlation break: 3-h segment of one variable copied from the same clock time ±1–14 days, same regime ≥ 90 %, minimum RMS break k ∈ {0.5, 1, 1.5, 2} σ · **I3** stuck at the last value for {1, 3, 6, 12} h · **I4** linear ramp to ±k·σ over 24 h, k ∈ {1, 2, 3, 4} · **I5** night segment of {1, 3} h replaced by the opposite lamp state at the same clock time ±1–14 days. Detection: an event counts if an alarm falls in [start, end + 1 h]; recall always reported with its null control (same windows on clean data); false alarms per day = alarm runs per day; attribution = top-1 contribution at the first alarm (single-variable events); I2 results reported with the share of injected values outside the training 99 % band | EXP-2026-10-25-005: I1/I4 grids span recall ≈ null → 1.00; I3/I5 invisible to single-step context-free detectors (their target branches); first I2 (segment length as magnitude, ±7 d) gave breaks ≈ 0.6σ and chance-level recall → redesigned: Mahalanobis 0.60 vs univariate 0.33 at 2σ (null ≈ 0.1); but large breaks leave the 99 % band in up to 17 % of rows | σ of the deseasonalised anomaly (EDA 04) instead of total sd (smaller σ → much smaller injections; harder to compare across methods that model the daily cycle differently); I2 by segment length (rejected: invisible); I2 constrained to stay inside the band (only small breaks remain); tolerance 0 h (penalises smoothing methods) or 4 h (more chance hits) |
 
 ## Open questions (to be answered by EDA)
 
@@ -147,3 +146,10 @@
   widen Σ̂ up to 1.85× → D18 proposed (exclude from fitting). Lab book: EXP-2026-10-25-004.
 - **D17, D18 approved.** D18 implemented in `features.fit_mask` (`START_UP_END`; tests 28 pass). Notebooks 05–08 were run with
   the pre-D18 mask; `fit_mask(d, exclude_start_up=False)` reproduces their numbers.
+- **Shared pipeline completed** (pending D19): `detectors/base.py` (`Detector` protocol, runtime-checkable), detection metrics in
+  `metrics.py` (`alarm_runs`, `false_alarms_per_day`, `event_detection` with 1-h tolerance, `pr_auc`, `attribution`), `injection.py`
+  (I1–I5, seeded, ground-truth table); tests 36 pass. **Injection check** (`notebooks/00_protocol/01_injection_check.ipynb`):
+  I1/I4 discriminate; I3/I5 invisible to single-step context-free reference detectors (as intended); I2 redesigned (minimum break
+  size instead of duration — the first version was invisible to any method); `event_detection` time-zone bug fixed.
+  D19 proposed. Lab book: EXP-2026-10-25-005.
+- **D19 approved; protocol frozen.** `METHODOLOGY.md` v1.0 (§2.3 parameters, §2.4 detection rules); tag `protocol-v1`.

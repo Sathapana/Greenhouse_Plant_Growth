@@ -21,6 +21,7 @@
 | [EXP-2026-10-25-002](#exp-2026-10-25-002) | 2026-10-25 | EDA step 6 — multivariate structure and Mahalanobis assumptions | completed | Regime models worsen Gaussian calibration; global model near nominal except an end-of-season CO₂ wind-down week (D15) |
 | [EXP-2026-10-25-003](#exp-2026-10-25-003) | 2026-10-25 | EDA step 7 — physics features and disease-risk windows | completed | Physics features redundant with X; RH > 90 % sourced, duration not → risk window RH > 90 % ≥ 4 h proposed (D16) |
 | [EXP-2026-10-25-004](#exp-2026-10-25-004) | 2026-10-25 | EDA step 8 — compartment comparison, pooling, start-up phase | completed | Normal is strategy-specific; pooled models trade sensitivity for apparent calibration → per-compartment (D17); start-up out of fitting (D18) |
+| [EXP-2026-10-25-005](#exp-2026-10-25-005) | 2026-10-25 | Protocol check — anomaly injection on the real test data | completed | I1/I4 discriminate; I3/I5 need dynamic/contextual methods; I2 redesigned (break size as magnitude); D19 proposed |
 
 ---
 
@@ -1151,3 +1152,104 @@ rising into the second week of January.
 
 - `notebooks/00_eda/08_compartments.ipynb`
 - Related: EXP-2026-10-25-002 (global model calibration, wind-down), EXP-2026-10-24-004 (start-up phase noted, Q13).
+
+---
+
+<a id="exp-2026-10-25-005"></a>
+## EXP-2026-10-25-005 — Protocol check: anomaly injection on the real test data
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-005
+status: completed
+tags: [protocol, injection, detection-metrics, h1, null-control]
+```
+
+### Context
+
+Before tagging `protocol-v1`, the shared pipeline got its last pieces: the `Detector` protocol
+(`src/greenhouse_ad/detectors/base.py`), detection metrics in `metrics.py` (alarm runs, false alarms per day, event detection
+with a 1-h tolerance, PR-AUC, attribution) and `src/greenhouse_ad/injection.py` (I1–I5, `METHODOLOGY.md` §2.3). This check
+asks whether the injections behave as the taxonomy promises on the real data and whether the magnitudes discriminate.
+Notebook: `notebooks/00_protocol/01_injection_check.ipynb`. Not a method result: the two detectors are reference
+implementations defined only in the notebook.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scikit-learn (uv.lock)
+Code      : injection.py, metrics.py, detectors/base.py + tests (36 pass); notebook executed with jupyter nbconvert
+Seeds     : injection.copy_seed(compartment, kind, magnitude) from SEED = 0
+```
+
+### Objective
+
+**Goal:** Validate placement, construction and difficulty range of I1–I5 before freezing them.
+
+**Hypotheses:**
+- **H-ad** Every type can place ≈ 20 events per compartment in the test blocks.
+- **H-ae** For each type, recall of simple reference detectors rises from near the null control to near 1 across the
+  magnitude grid (the grid discriminates).
+- **H-af** I2 and I5 preserve the marginals (injected values outside the training 99 % band at the clean rate).
+
+### Operations
+
+1. Per compartment (D17): reference detectors fitted on D18 fit-mask training rows — univariate Gaussian bands (Bonferroni α/3)
+   and global Mahalanobis (contributions z_j·(Σ⁻¹z)_j), α = 1 %.
+2. One injected test copy per compartment × type × magnitude (17 copies × 6 compartments); event recall, null recall (same
+   windows on clean data), median delay, top-1 attribution; realised sizes; share of injected values outside the 99 % band.
+3. First version of I2 (magnitude = segment length 1/3/6 h, donors ±7 days, minimum break 0.5σ) → redesign (below) → rerun.
+
+### Results
+
+**Placement.** 20 events per copy for I1, I2 (2σ: 16–20), I3; I4 11–16; I5 7–20 (3-h: 7–8 in four compartments).
+
+**Recall (mean over compartments) vs null.**
+
+| Type | magnitude grid | univariate | Mahalanobis | null |
+|------|----------------|------------|-------------|------|
+| I1 | k = 2/3/4/6 σ | 0.16/0.64/0.88/1.00 | 0.23/0.80/0.93/1.00 | 0.00–0.04 |
+| I2 v1 | 1/3/6 h (size ≈ 0.64σ) | 0.04/0.06/0.08 | 0.03/0.07/0.12 | 0.02–0.08 |
+| I2 v2 | min break 0.5/1/1.5/2 σ | 0.09/0.20/0.16/0.33 | 0.10/0.27/0.32/0.60 | 0.08–0.12 |
+| I3 | 1/3/6/12 h | 0.05/0.02/0.08/0.12 | 0.05/0.03/0.08/0.22 | 0.02–0.15 |
+| I4 | k = 1/2/3/4 σ over 24 h | 0.23/0.39/0.88/1.00 | 0.29/0.59/0.96/1.00 | 0.20–0.27 |
+| I5 | 1/3 h | 0.11/0.22 | 0.07/0.15 | 0.09–0.21 |
+
+I1 top-1 attribution 0.95–1.00. I2 v2 realised size medians 0.65/1.29/1.74/2.13 σ; injected rows outside the training 99 % band
+0.3/4.9/12.6/17.2 % (clean test rows 0.2–1.9 %); I5 0.5–1.4 %.
+
+### Interpretation
+
+- I1 and I4 grids span hard → easy; I3 and I5 are invisible to single-step, context-free detectors — which is what makes them
+  useful for the dynamic and regime-conditional branches.
+- The first I2 could not test H1: copies from the same clock time a few days away are too similar (≈ 0.6σ), so even a
+  multivariate model stayed at chance. Defining the magnitude as the minimum break restores a discriminating grid, and the
+  multivariate–univariate gap grows with it (0.60 vs 0.33 at 2σ).
+- There is a real tension in I2: a large break in one variable within the same regime partly leaves that variable's normal
+  range (up to 17 % of rows). The univariate baseline catches those rows for that reason; the out-of-band share must be
+  reported with every I2 result.
+- Long event windows collect chance alarms (null 15–27 %); recall without its null control would overstate detection.
+
+### Negative Results
+
+- **H-ad** holds for I1–I3; refuted for I4 (11–16) and partly I5 (7–20).
+- **H-ae refuted for I2 v1** → redesign; holds for I1, I4, I2 v2; not applicable as stated to I3/I5 (by design invisible
+  to these reference detectors).
+- **H-af** holds for I5 and small I2 breaks; refuted for I2 ≥ 1σ (4.9–17.2 % outside the band).
+- `metrics.event_detection` lost the time zone when nothing was detected — found here, fixed, regression test added.
+
+### Status & Summary
+
+- **Completed.** Injection parameters proposed as **D19** (`PROGRESS.md`); after approval, `METHODOLOGY.md` §2.3–2.4 are
+  updated, §2 is frozen and `protocol-v1` is tagged.
+
+### Next Steps
+
+1. ~~User decision on D19~~ → approved 2026-10-25.
+2. ~~Freeze `METHODOLOGY.md` §2; tag `protocol-v1`~~ → done 2026-10-25; method branches next.
+
+### References
+
+- `notebooks/00_protocol/01_injection_check.ipynb`, `src/greenhouse_ad/injection.py`, `src/greenhouse_ad/metrics.py`,
+  `src/greenhouse_ad/detectors/base.py`
+- Related: EXP-2026-10-25-002 (global Mahalanobis, calibration), EXP-2026-10-24-004 (univariate bands).

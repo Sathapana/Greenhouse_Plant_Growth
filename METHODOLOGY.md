@@ -1,6 +1,7 @@
 # Methodology
 
-> **Status:** v0.2 (2026-10-24) — evaluation protocol **not yet frozen** (freezes at tag `protocol-v1`, end of EDA).
+> **Status:** v1.0 (2026-10-25) — evaluation protocol (§2) **frozen at tag `protocol-v1`**. Any change to §2 bumps the tag
+> (`protocol-v2`) and invalidates earlier results until re-run (§1, rule 4).
 > Lives on `main` only. Framing: [`PROJECT.md`](PROJECT.md) · Log: [`PROGRESS.md`](PROGRESS.md)
 
 ---
@@ -86,18 +87,29 @@ Built by `features.monitored` (X), `features.fit_mask` (rows to fit on) and `fea
 
 ### 2.3 Anomaly injection taxonomy
 
-Injected **only** into test data, fixed seeds, logged as a ground-truth table
-(`start, end, type, variables, magnitude`).
+Injected **only** into test data (test ∩ unflagged rows), per compartment (D17), with fixed seeds
+(`injection.copy_seed(compartment, kind, magnitude)`, base seed 0), logged as a ground-truth table
+(`event, kind, magnitude, start, end, variables, size, donor_shift_days, target_regime`). Implementation: `greenhouse_ad.injection`.
 
 | Code | Type | Construction | Marginals preserved? | Purpose |
 |------|------|--------------|----------------------|---------|
 | I1 | Spike | add k·σ to one variable for 1–3 steps | no | control — univariate should catch it |
-| I2 | **Correlation break** | replace a segment of one variable by the same variable from another day **in the same regime** (time-shift swap) | **yes** | the core "hidden anomaly" (H1) |
+| I2 | **Correlation break** | replace a segment of one variable by the same variable from another day **in the same regime** (time-shift swap) | **yes** for small breaks; partly not for large ones (reported) | the core "hidden anomaly" (H1) |
 | I3 | Stuck sensor | hold one variable constant over a window | approx. | common real fault |
 | I4 | Drift | add a slow linear ramp to one variable | at first | slow degradation (MEWMA) |
 | I5 | Context mismatch | insert lamps-on climate during lamps-off context (or vice versa) | yes | contextual anomaly (regime methods) |
 
-Magnitudes (k, durations, ramp slopes) are expressed relative to variability measured in EDA.
+**Parameters (D19, protocol check EXP-2026-10-25-005).** σ = training standard deviation of the variable in its
+compartment. One injected copy of the test set per compartment × type × magnitude, ≤ 20 events per copy, ≥ 12 h between
+events.
+
+| Code | Magnitude grid | Details |
+|------|----------------|---------|
+| I1 | k ∈ {2, 3, 4, 6} σ | random sign, 1–3 steps, one random variable |
+| I2 | minimum RMS break k ∈ {0.5, 1, 1.5, 2} σ | 3-h segment; donor = same clock time ±1–14 days, regime agreement ≥ 90 %, values from clean rows; every I2 result reports the share of injected values outside the training 99 % band (0.3 / 4.9 / 12.6 / 17.2 % in the check) |
+| I3 | {1, 3, 6, 12} h | held at the last value before the segment |
+| I4 | k ∈ {1, 2, 3, 4} σ | linear ramp from 0 to ±k·σ over 24 h |
+| I5 | {1, 3} h | night segment (lamps off ↔ lamps on) replaced, all variables, by the same clock time ±1–14 days with the opposite lamp state; context unchanged |
 
 ### 2.4 Metrics
 
@@ -111,6 +123,13 @@ Magnitudes (k, durations, ramp slopes) are expressed relative to variability mea
 | Attribution accuracy (top-k contribution = injected variable) | injected test | Is the explanation right? (H3) |
 
 PR-AUC is preferred over ROC-AUC because anomalies are rare.
+
+**Detection rules (D19; `greenhouse_ad.metrics`).** Alarm = score > `threshold(α)`; consecutive alarm rows form one alarm run
+(= one notification; false alarms per day = runs per day). An injected event is detected if an alarm falls in
+[start, end + 1 h]; delay = first alarm − start. Every recall is reported with its **null control** — the same event windows
+evaluated on the clean data — because long windows collect chance alarms (15–27 % in the check). Attribution: for detected
+single-variable events, the top-1 variable of `explain` at the first alarm. Calibration results are reported with and without
+the wind-down block (D15).
 
 **Uncertainty (D12).** Alarms and anomalies come in runs, so rows are not independent (EDA step 4: n_eff ≈ 1–10 % of the
 row count). Every rate metric is reported with a 95 % **block-bootstrap** interval, resampling whole days and whole
