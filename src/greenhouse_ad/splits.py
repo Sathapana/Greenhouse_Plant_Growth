@@ -22,6 +22,9 @@ BLOCK_DAYS = 7
 PATTERN: tuple[str, ...] = (TRAIN, TRAIN, TRAIN, VAL, TEST)
 BUFFER_DAYS = 1
 ORIGIN = pd.Timestamp("2019-12-15 23:00", tz="UTC")   # first row of clean.to_utc output
+# D15: the final, partial validation block (2020-05-24 → 05-29) holds an end-of-season CO₂ wind-down that no training
+# block contains (EDA 06). It stays in validation; calibration is also reported without it as a sensitivity check.
+WIND_DOWN_BLOCK = 23
 
 
 def day_number(index: pd.DatetimeIndex, origin: pd.Timestamp = ORIGIN) -> np.ndarray:
@@ -33,6 +36,11 @@ def block_number(index: pd.DatetimeIndex, block_days: int = BLOCK_DAYS,
                  origin: pd.Timestamp = ORIGIN) -> np.ndarray:
     """Index of the ``block_days``-day block each timestamp falls in (the split and bootstrap blocks)."""
     return day_number(index, origin) // block_days
+
+
+def wind_down_mask(index: pd.DatetimeIndex, origin: pd.Timestamp = ORIGIN) -> pd.Series:
+    """True in the end-of-season wind-down block (D15) — for the with/without sensitivity check, not for the split."""
+    return pd.Series(block_number(index, origin=origin) == WIND_DOWN_BLOCK, index=index, name="wind_down")
 
 
 def _buffer(roles: np.ndarray, day: np.ndarray, buffer_days: int) -> np.ndarray:

@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (5/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C |
+| Phase 0 — EDA (`main`) | 🔄 in progress (6/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) |
 | Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask, `context`), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -25,18 +25,18 @@
 - [x] 3 Univariate distributions → candidate bands; blocked split (D10), logit RH (D11) — 2026-10-24
 - [x] 4 Temporal structure → gap-buffer length, resampling step (D12) — 2026-10-24
 - [x] 5 Actuator response → regime definition sun × lamps (D13); pipes = context (D6); `humdef_mismatch` rule (D14) — 2026-10-25
-- [ ] 6 Multivariate structure → Mahalanobis assumption diagnostics
+- [x] 6 Multivariate structure → Mahalanobis assumption diagnostics; wind-down kept in validation + sensitivity check (D15) — 2026-10-25
 - [ ] 7 Physics features (VPD, dew point) → risk-window definition (literature-sourced)
 - [ ] 8 Compartment comparison → per-compartment vs pooled
 
 ## Next actions
 
-1. ~~Implement the blocked split, `logit_rh` and block-bootstrap intervals in the shared pipeline~~ → done 2026-10-25 (see Log).
-2. ~~EDA step 5 — actuator response~~ → done 2026-10-25 (EXP-2026-10-25-001).
-3. ~~User decisions on D6, D13, D14~~ → all approved 2026-10-25; `METHODOLOGY.md` §2.1/§4.5 updated.
-4. ~~Add a `context` builder to the shared pipeline~~ → done 2026-10-25 (`features.context`, see Log).
-5. EDA step 6 — multivariate structure per regime (condition number, Mardia, Q–Q of D² vs χ²₃).
-6. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+1. ~~User decision: D15~~ → (a) keep block 23 in validation, report calibration also without it (`splits.wind_down_mask`); approved 2026-10-25.
+2. EDA step 7 — physics features (VPD, dew point); risk-window thresholds from literature only.
+3. Shared pipeline still pending before `protocol-v1`: detector protocol (`detectors/base.py`), injection (I1–I5),
+   detection metrics (event recall, PR-AUC, delay, attribution).
+4. Q13 (start-up phase) and Q5/Q10 (pooled vs per compartment) — EDA step 8.
+5. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -56,6 +56,7 @@
 | D12 | 2026-10-24 | Gap buffer = **1 day** each side of val/test blocks; keep the **5-min** step (no resampling); report every rate metric with a **block-bootstrap** 95 % interval (resampling whole days and whole weekly blocks) | Anomaly memory ρ < 0.1 within 2.6–4.1 h; buffers 0–3 days change exceedance ≤ 0.5 pp; at 15/30 min the Tair faults drop from 7× to 1.7× / < 1× above normal noise; alarm runs give n_eff ≈ 200–1,800 per compartment, week-block CIs ≈ 10× i.i.d. | Buffer ≥ 3 days (train share 58 → 47 %, no measurable gain); 15-min means (lose faults); i.i.d. binomial intervals (far too narrow) |
 | D13 | 2026-10-25 | Regimes = **sun × lamps** (night, night+lamps, day, day+lamps); sun = `Iglob` > 10 W/m², lamps = `AssimLight` > 0. Vents, heating and screens are context for residual models, not regime labels | EDA 05: explains a median 63 / 27 / 21 % of Tair / logit RH / CO₂ variance (hour of day: 61 / 33 / 29 % with 24 classes); within-regime correlations change sign; both variables exogenous or scheduled, while vents/pipes react to X in the same 5-min step (conditioning on them would condition on the anomaly) | Sun only (misses CO₂/dosing); lamps only (misses Tair/RH); add heating/vents/blackout (feedback); hour of day (24 classes, same information for Tair); GMM-discovered regimes (kept as variant (b) of branch 05) |
 | D14 | 2026-10-25 | New hard-fault QC reason `humdef_mismatch`: \|HumDef − `humidity_deficit`(Tair, Rhair)\| > 0.5 g/m³ → Tair and Rhair flagged (+ halo). Implemented in `clean.py` | HumDef is computed by the process computer from its own T/RH; it matches the logged values to rounding (≤ 0.07 g/m³) in all AI compartments. Disagreement = logged values are not what the controller saw. Catches Q11 (2020-01-08) and 2019-12-16; Reference real-fault events 6 → 7, rows 43 → 109; no flags elsewhere | Linear-ramp rule (fits only this one event); leave Q11 unflagged (it would contaminate fitting and miss a real fault in the test set) |
+| D15 | 2026-10-25 | **Keep** the final partial block (block 23, 2020-05-24 23:00 → 05-29 UTC, end-of-season CO₂ wind-down) in validation — no split change. Every method also reports calibration **without** it as a sensitivity check (`splits.wind_down_mask`) | EDA 06: four teams cut CO₂ enrichment in the last 1–2 weeks (daytime CO₂ 600–800 → ≈ 400–470 ppm); block 23 has 7.6–36.7 % exceedance at α = 1 % vs 0–4 % elsewhere and inflates empirical 99 % thresholds up to 1.9× χ²₃; without it the global model is near nominal (0.42–1.23 %). Keeping it is honest about deployment (strategies do change); the sensitivity check keeps the effect visible instead of hiding it | Separate `end` role excluded from validation (proposed, not chosen); per-compartment cut-off from the first CO₂ set-point drop; end the dataset on 15 May |
 
 ## Open questions (to be answered by EDA)
 
@@ -124,3 +125,10 @@
   reproduces EDA 05 (median 63.0 %); Reference lamps switch at 00:05 / 18:05 *clock* time on both sides of the DST switch (UTC moves
   by 1 h) — but AICU, TheAutomators and Digilog keep fixed **UTC** times, so the UTC index stays the right clock for them.
   Found: the LED-NaN artefact also zeroes the lamp part of `Tot_PAR` (`DATA_DICTIONARY.md` §4.3).
+- **EDA step 6 done** (`06_multivariate.ipynb`): Σ̂ well conditioned (cond(R) ≤ 9.3); no low-dimensional structure
+  (PCs 45–52 / 26–40 / 8–25 %). Regimes differ (generalised eigenvalues 0.12–2.10) but within-regime tails are heavier
+  (Mardia b₂ up to 26.2) → per-regime Gaussian models alarm 1.4–3.1 % at α = 1 % (H-x refuted). The global model is near
+  nominal held-out (0.42–1.23 %) **except** in block 23 (24–29 May), where four teams stopped CO₂ enrichment → D15 proposed.
+  Empirical validation thresholds unstable at 0.1 %; χ²₃ does as well. Lab book: EXP-2026-10-25-002.
+- **D15 decided: keep** block 23 in validation (option a); `splits.WIND_DOWN_BLOCK` / `wind_down_mask` added for the
+  with/without sensitivity check (tests 24 pass). Notebook 06 corrected: training ends 23 May (24 May is buffer).

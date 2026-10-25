@@ -70,6 +70,9 @@ Built by `features.monitored` (X), `features.fit_mask` (rows to fit on) and `fea
   the real faults). Block length and buffer are fixed at `protocol-v1`.
 - Why not chronological: with the first 60 % as training, clean late-April–May data exceed training 99 % bands
   2–27 % of the time (nominal 1 %) because of seasonal and strategy drift — a calibration failure H2 does not test.
+- **End-of-season wind-down (D15, EDA step 6):** the final partial block (2020-05-24 23:00 → 05-29 UTC) is a validation
+  block in which four teams stopped CO₂ enrichment — a strategy no training block contains. It stays in validation;
+  every calibration result is also reported without it (`splits.wind_down_mask`) as a sensitivity check.
 - **Robustness experiment:** a chronological split (train on the past, test on the following weeks) is still run,
   separately, to report how each method degrades under drift.
 - Validation = clean data only, used to set thresholds.

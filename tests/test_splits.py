@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from greenhouse_ad.splits import (BUFFER, ORIGIN, TEST, TRAIN, VAL, blocked_split, chronological_split,
-                                  day_number)
+                                  day_number, wind_down_mask)
 
 GRID = pd.date_range(ORIGIN, pd.Timestamp("2020-05-29 22:00", tz="UTC"), freq="5min", name="time_utc")   # clean.to_utc grid
 
@@ -48,3 +48,9 @@ def test_chronological_order_and_buffer():
     assert (np.diff(s.map(order).to_numpy()) >= 0).all()
     buf = s.index[s == BUFFER]
     assert buf[-1] - buf[0] == pd.Timedelta(days=1) - pd.Timedelta("5min")      # rows within 1 day of the first val row
+
+
+def test_wind_down_is_final_validation_block():
+    m = wind_down_mask(GRID)
+    assert GRID[m][0] == pd.Timestamp("2020-05-24 23:00", tz="UTC") and GRID[m][-1] == GRID[-1]
+    assert (blocked_split(GRID)[m] == VAL).all()                                   # D15: stays in validation

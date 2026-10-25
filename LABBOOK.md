@@ -18,6 +18,7 @@
 | [EXP-2026-10-24-004](#exp-2026-10-24-004) | 2026-10-24 | EDA step 3 — univariate distributions and band calibration | completed | Seasonal drift breaks chronological-split calibration → blocked split proposed (D10); logit RH (D11) |
 | [EXP-2026-10-24-005](#exp-2026-10-24-005) | 2026-10-24 | EDA step 4 — temporal structure, buffer and resampling | completed | Anomaly memory ≈ 3–4 h; 1-day buffer, keep 5 min; rate metrics need block-bootstrap CIs (D12) |
 | [EXP-2026-10-25-001](#exp-2026-10-25-001) | 2026-10-25 | EDA step 5 — actuator response, regimes, pipe role, open fault questions | completed | Regimes = sun × lamps (D13); pipes = context (D6); 2020-01-08 ramp = measurement fault → `humdef_mismatch` rule (D14); CO₂ spikes = dosing plumes |
+| [EXP-2026-10-25-002](#exp-2026-10-25-002) | 2026-10-25 | EDA step 6 — multivariate structure and Mahalanobis assumptions | completed | Regime models worsen Gaussian calibration; global model near nominal except an end-of-season CO₂ wind-down week (D15) |
 
 ---
 
@@ -820,3 +821,126 @@ vents open to 83 %, heating off, HumDef still off by ≈ 1.1 g/m³. Only other m
 - `notebooks/00_eda/05_actuator_response.ipynb`
 - Related: EXP-2026-10-24-003 (QC rules; Q11 raised), EXP-2026-10-24-004 (regime-conditional bands),
   EXP-2026-10-24-005 (buffer).
+
+---
+
+<a id="exp-2026-10-25-002"></a>
+## EXP-2026-10-25-002 — EDA step 6: multivariate structure and Mahalanobis assumptions
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-002
+status: completed
+tags: [eda, mahalanobis, covariance, normality, calibration, regimes, h2]
+```
+
+### Context
+
+H2 claims a single global Mahalanobis model is miscalibrated because normal consists of several regimes, and that
+regime-conditioning restores calibration. EDA 05 defined the regimes (D13: sun × lamps) and showed correlations change
+sign between them. Notebook: `notebooks/00_eda/06_multivariate.ipynb`. X = {Tair, logit RH, CO2air} (`features.monitored`),
+fitted on unflagged training rows of the blocked split, scored on validation + test ("held-out").
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy, scikit-learn (uv.lock)
+Code      : notebook only (uses features.context, splits.blocked_split, metrics.rate_with_ci); executed end-to-end with
+            jupyter nbconvert --execute --inplace (outputs saved)
+```
+
+### Objective
+
+**Goal:** Quantify how far X departs from one-Gaussian assumptions and what that does to held-out false-alarm rates.
+
+**Hypotheses:**
+- **H-u** Σ̂ is ill-conditioned enough to matter numerically.
+- **H-v** Regime covariances differ substantially from the pooled one.
+- **H-w** The global Gaussian D² is miscalibrated on held-out data (rate ≠ α beyond block-bootstrap uncertainty).
+- **H-x** Per-regime Gaussian models (μ_r, Σ_r) bring the held-out rate back to nominal.
+
+### Operations
+
+1. Per compartment and regime: cond(correlation matrix), regime-mean shift in pooled D² units, generalised eigenvalues of Σ̂⁻¹Σ̂_r.
+2. PCA eigenvalues of the standardised training data.
+3. Mardia skewness b₁ (6,000-row subsample, seed 0) and kurtosis b₂, pooled and per regime.
+4. Q–Q of D² against χ²₃: global in-sample, global held-out (with/without block 23), per-regime held-out.
+5. Rates of D² > χ²₃(1 − α), α = 1 % and 0.1 %, with day- and week-block 95 % bootstrap intervals (B = 2000, seed 0).
+6. Global-model held-out alarms by 7-day block, by regime and by controller-clock hour.
+7. End of season: daily max `co2_vip` and daytime CO₂ for 12–29 May.
+8. Empirical thresholds: validation quantile vs χ²₃, transfer to test, with and without block 23.
+9. Classical vs MCD covariance (support 0.9, every 3rd training row, seed 0).
+
+### Results
+
+**Structure.** cond(R) 1.2–9.3. Regime means 0.10–2.02 pooled-D² units from the pooled mean; generalised eigenvalues
+0.12–2.10. PCs of standardised X: 45–52 / 26–40 / 8–25 %.
+
+**Normality.** Pooled b₁ 1.6–3.5 (Gaussian 0), b₂ 13.7–18.7 (Gaussian 15). Per regime b₂ up to 26.2 (AICU night);
+night 15.6–26.2.
+
+**Rates at α = 1 % (%, week-block 95 % CI).**
+
+| Compartment | global in-sample | global held-out | global w/o block 23 | regime in-sample | regime held-out | regime w/o block 23 |
+|-------------|------------------|-----------------|---------------------|------------------|-----------------|---------------------|
+| Reference | 0.84 | 0.81 (0.19–1.61) | 0.76 (0.14–1.60) | 1.74 | 1.39 (0.19–3.15) | 1.51 (0.21–3.37) |
+| AICU | 1.13 | 1.49 (0.41–2.96) | 0.95 (0.21–1.93) | 2.30 | 2.07 (0.79–3.55) | 2.23 (0.91–3.85) |
+| Automatoes | 2.40 | 2.85 (0.13–8.34) | 0.42 (0.07–0.94) | 1.93 | 1.35 (0.22–3.31) | 0.51 (0.17–1.05) |
+| Digilog | 3.30 | 4.12 (0.67–10.75) | 1.23 (0.46–2.15) | 1.88 | 3.13 (1.74–4.63) | 3.11 (1.52–4.63) |
+| IUACAAS | 0.49 | 1.44 (0.14–3.85) | 0.45 (0.01–1.04) | 1.52 | 2.71 (1.31–5.11) | 1.71 (1.14–2.41) |
+| TheAutomators | 1.19 | 0.53 (0.11–1.01) | 0.47 (0.05–1.00) | 2.31 | 2.46 (1.25–3.80) | 2.41 (1.13–3.86) |
+
+**Where alarms fall (global, α = 1 %).** Block 23 (24–29 May, partial validation block) 7.6–36.7 % in AICU, Automatoes,
+Digilog, IUACAAS; every other held-out week 0–4 %. Worst two weeks hold 70–95 % of held-out alarms. By regime mostly
+"day"; by hour, afternoon (and early morning in Reference/TheAutomators).
+
+**End of season.** `co2_vip` cut in the last 1–2 weeks: Digilog 0 from 16 May, IUACAAS 400 from 16 May and 100 from
+25 May, AICU 400 from 22 May, Automatoes 0 from 24 May; Reference (700) and TheAutomators (≈ 905) unchanged. Daytime CO₂
+≈ 400–470 ppm on sunny days in the four (600–800 before).
+
+**Empirical thresholds.** 99 % validation quantile with block 23: 10.4–21.7 (χ²₃ 11.34) → test 0.00–0.53 %; without:
+9.2–12.5 → test 0.31–1.71 %; at χ²₃: test 0.14–1.09 %. 99.9 % validation quantile without block 23: 13.6–23.8 (χ²₃ 16.27).
+
+**MCD.** det(Σ̂)/det(Σ̂_MCD) 0.95–2.06; Digilog Tair variance ratio 1.70.
+
+### Interpretation
+
+- Regimes are real in location and shape, but within a regime the distribution is a mixture over weeks and hours with
+  a narrow core and long tails. A Gaussian threshold calibrated to a narrower Σ_r then over-alarms — the same failure as
+  regime-conditional univariate bands (EXP-2026-10-24-004). Conditioning on *means and covariances* alone is not enough;
+  the temporal structure (daily profile, slow level; EXP-2026-10-24-005) stays inside each regime.
+- On the blocked split the global model's held-out calibration is mostly acceptable; its apparent failure is concentrated
+  in one end-of-season week where four teams stopped CO₂ enrichment. That week is a real strategy change that occurs only
+  in the last, partial validation block — it violates the assumption behind D10 that every strategy appears in every set.
+- Empirical thresholds from ≈ 5 validation weeks are unstable in the far tail; the analytical χ²₃ threshold does no worse.
+- With p = 3 and no dominant component, PCA-MSPC's SPE will rest on the third PC (8–25 % of variance).
+
+### Negative Results
+
+- **H-u refuted**: no numerical issue (cond(R) ≤ 9.3).
+- **H-v confirmed.**
+- **H-w largely refuted on the blocked split** once the wind-down week is set aside (5 of 6 intervals contain 1 %;
+  Automatoes is *below* nominal). In-sample, the global tail is heavier than χ²₃ (up to 3.3 % in Digilog).
+- **H-x refuted**: per-regime Gaussian models are *worse* (1.4–3.1 % held-out; significantly above 1 % in 3 of 6 even
+  without block 23). The second half of H2, as stated for Gaussian regime models, is not supported; residual-based scoring
+  (branch 06) remains the candidate.
+
+### Status & Summary
+
+- **Completed.** Takeaway: regime-conditioning does not fix Gaussian calibration (heavier within-regime tails); the global
+  model's held-out excess comes mainly from an end-of-season CO₂ wind-down that only the last validation block contains.
+- Proposed decision for the user: **D15** — how the protocol treats the wind-down (see `PROGRESS.md`).
+
+### Next Steps
+
+1. ~~User decision on D15~~ → option (a) approved 2026-10-25: keep block 23 in validation, report calibration also without
+   it (`splits.wind_down_mask`). Correction: block 23 starts 2020-05-24 23:00 UTC, so training ends on 23 May (24 May is
+   buffer) — fixed in the notebook text; no number in this entry changes.
+2. EDA step 7 — physics features (VPD, dew point); risk-window thresholds must be sourced from literature.
+3. Branch 05 should test regime models with heavier-tailed or empirical thresholds, and in combination with residuals.
+
+### References
+
+- `notebooks/00_eda/06_multivariate.ipynb`
+- Related: EXP-2026-10-24-004 (regime-conditional bands), EXP-2026-10-24-005 (block-bootstrap CIs),
+  EXP-2026-10-25-001 (regimes, D13).
