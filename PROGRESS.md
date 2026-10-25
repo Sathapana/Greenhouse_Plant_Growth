@@ -6,7 +6,7 @@
 
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
-| Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
+| Framing (`PROJECT.md`) | ✅ v0.3 | — | v0.2 revised after EDA step 1; v0.3 after the final comparison (H1–H4 verdicts, D23, §11) |
 | Phase 0 — EDA (`main`) | ✅ complete (8/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C · Step 6: regime models do not fix calibration; end-of-season wind-down (D15) · Step 7: `physics.py`, risk window RH > 90 % ≥ 4 h (D16) · Step 8: per-compartment models (D17), start-up excluded from fitting (D18) |
 | Shared pipeline + `protocol-v1` (`main`) | ✅ frozen 2026-10-25 | `protocol-v1` | `io`, `clean`, `features` (X, fit mask, context), `splits`, `physics`, `metrics` (calibration + detection), `injection` (I1–I5), `detectors/base.py` (protocol); injection check EXP-2026-10-25-005 |
 | `method/01-univariate-baseline` | ✅ merged into `main` (PR #1) | `protocol-v1` | Primary G: test 0.45–0.88 % at α = 1 %; real faults 6/7; I1 0.16→1.00; in-band I2 at chance (H1 premise); I3/I5 at chance; regime bands ≈ 3× over nominal (EXP-2026-10-25-006) |
@@ -56,7 +56,8 @@
     methods better than the black-box benchmarks. **All eight method branches merged.**
 13. ~~Final comparison on `main` (D5)~~ → 2026-10-25 (EXP-2026-10-25-016; `reports/final-comparison/RESULTS.md`).
     D23 approved 2026-10-25: E-0.2 recommended, K-SE as the spike-sensitive alternative.
-14. `PROJECT.md` v0.3 with the H1–H4 verdicts and the D23 recommendation.
+14. ~~`PROJECT.md` v0.3~~ → 2026-10-25: verdict column for H1–H4, branch outcomes, updated facts (D6/D8/D9/D10/D12/D14/D16/D22),
+    §11 Outcome with the D23 recommendation.
 15. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
 16. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
@@ -244,3 +245,7 @@
   Only Ra and R75 miscalibrated; E-0.2 top group in 5/6 categories; combinations do not dominate; H4 not supported (ratio ≤ 1.30,
   no interval above 1). Verdicts: H1 supported, H2 mostly refuted, H3 split refuted / attribution supported, H4 not supported.
   D23 approved (E-0.2 recommended; K-SE alternative). Lab book: EXP-2026-10-25-016.
+- **D23 approved** (E-0.2 recommended; K-SE alternative). **`PROJECT.md` v0.3**: hypothesis table gains a verdict column (H1
+  supported; H2 mostly refuted, reframed; H3 split refuted / attribution supported; H4 not supported), methods table gains an
+  outcome column, superseded facts updated (X and pipes, UTC, real faults, risk window, blocked split, interior check), new §11
+  Outcome (hypotheses with evidence, recommended detector, lessons, limits).

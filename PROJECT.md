@@ -1,6 +1,6 @@
 # Multivariate Anomaly Detection for Greenhouse Micro-Climates
 
-> **Status:** framing — v0.2 (2026-10-24, revised after EDA step 1)
+> **Status:** v0.3 (2026-10-25, after the final comparison — hypotheses answered, §11) · v0.2 2026-10-24 (revised after EDA step 1)
 > Companion documents: [`METHODOLOGY.md`](METHODOLOGY.md) (how) · [`PROGRESS.md`](PROGRESS.md) (where we are)
 
 ---
@@ -35,12 +35,14 @@ Given multivariate climate and actuator time series from greenhouse compartments
 
 ## 3. Hypotheses
 
-| ID | Hypothesis | Test |
-|----|------------|------|
-| **H1** | Correlation-breaking anomalies (marginals within normal range, joint structure broken) are missed by univariate thresholds and detected by multivariate methods. | Synthetic injection; recall per anomaly type, univariate baseline vs multivariate methods. |
-| **H2** | A single global Mahalanobis model is **miscalibrated** on greenhouse data, because "normal" consists of several regimes (lamps on/off, day/night) and samples are autocorrelated. Regime-conditioning and residual-based scoring restore calibration. | Empirical vs nominal false-alarm rate on clean data; Q–Q plot of D² against χ²ₚ. |
-| **H3** | Splitting the score into an in-model part (Hotelling T²) and an off-model part (SPE) separates "extreme but consistent" states from "broken relationship" states, and contribution analysis identifies the faulty variable. | Injected faults with known origin; attribution accuracy. |
-| **H4** *(exploratory)* | Periods flagged as anomalous overlap with physics-based disease-risk windows (sustained low vapour-pressure deficit, air close to dew point). | Overlap statistics between alarms and risk windows. No disease labels exist — this is association, not validation. |
+Stated in v0.1/v0.2 and kept unchanged; verdicts added in v0.3 — evidence in §11 and `reports/final-comparison/RESULTS.md`.
+
+| ID | Hypothesis | Test | Verdict (v0.3) |
+|----|------------|------|----------------|
+| **H1** | Correlation-breaking anomalies (marginals within normal range, joint structure broken) are missed by univariate thresholds and detected by multivariate methods. | Synthetic injection; recall per anomaly type, univariate baseline vs multivariate methods. | **Supported** |
+| **H2** | A single global Mahalanobis model is **miscalibrated** on greenhouse data, because "normal" consists of several regimes (lamps on/off, day/night) and samples are autocorrelated. Regime-conditioning and residual-based scoring restore calibration. | Empirical vs nominal false-alarm rate on clean data; Q–Q plot of D² against χ²ₚ. | **Mostly refuted, reframed** |
+| **H3** | Splitting the score into an in-model part (Hotelling T²) and an off-model part (SPE) separates "extreme but consistent" states from "broken relationship" states, and contribution analysis identifies the faulty variable. | Injected faults with known origin; attribution accuracy. | **Split refuted; attribution supported** |
+| **H4** *(exploratory)* | Periods flagged as anomalous overlap with physics-based disease-risk windows (sustained low vapour-pressure deficit, air close to dew point). | Overlap statistics between alarms and risk windows. No disease labels exist — this is association, not validation. | **Not supported** |
 
 ## 4. Data
 
@@ -78,9 +80,9 @@ Alternative if needed: 3rd edition (2022, lettuce, CC BY 4.0, with images).
 | Glasshouse with ventilation, not a fully closed indoor farm | Outdoor weather drives the indoor climate | Outdoor weather is used as **conditioning context**, not as a monitored variable. |
 | Each compartment was run by a different team with its own control strategy | "Normal" is strategy-dependent | Models are fitted **per compartment**; cross-compartment transfer is a separate experiment. |
 | No anomaly labels, no disease or pest records | Detection quality cannot be measured directly | Synthetic injection + physics-based risk windows + the few real sensor faults (see §6). |
-| Light and airflow are not measured indoors (only lamp status, computed PAR, vent openings) | Light/airflow cannot be monitored variables | Reformulated question: *is the measured climate state consistent with what lamps, vents, screens, heating and weather imply?* → monitored **X** = {`Tair`, `Rhair`, `CO2air`} (+ pipe temperatures, to decide in EDA step 5); everything else = context **C** (proposal D6). |
+| Light and airflow are not measured indoors (only lamp status, computed PAR, vent openings) | Light/airflow cannot be monitored variables | Reformulated question: *is the measured climate state consistent with what lamps, vents, screens, heating and weather imply?* → monitored **X** = {`Tair`, logit(`Rhair`/100), `CO2air`} (D6, D11); pipe temperatures, actuators, set-points and weather = context **C** (D6, EDA step 5). |
 | Derived columns (`HumDef` ≈ f(Tair, Rhair), r = 0.9975) | Near-singular Σ if included with their inputs | Excluded from X; used as a physics cross-check. |
-| Local time with a daylight-saving shift (29→30 March 2020) but no gap in the grid | Diurnal features and regimes misaligned by 1 h | Corrected in EDA step 2. |
+| Local time with a daylight-saving shift but no gap in the grid (the logger switched inside a 30 March outage) | Diurnal features and regimes misaligned by 1 h | All cleaned data indexed in UTC (D8, EDA step 2). |
 
 ### 4.3 Dataset *not* used
 
@@ -104,31 +106,36 @@ Because there are no labels, evaluation rests on four pillars (details in `METHO
 1. **Calibration under the null** — on clean held-out data, does the alarm rate match the nominal rate?
 2. **Synthetic anomaly injection** into held-out data, with a fixed taxonomy (spike, correlation break,
    stuck sensor, drift, context mismatch) and fixed random seeds, so every method faces the same test.
-3. **Physics-based risk windows** (VPD, dew-point margin) as weak, exploratory labels (H4).
-4. **Real sensor faults** — physically impossible values found in EDA step 1 (e.g. Rhair ≤ 0 %, CO₂ < 300 ppm):
-   few, but genuine; kept (flagged, not deleted) as a small real test set.
+3. **Physics-based risk windows** as weak, exploratory labels (H4): RH > 90 % sustained ≥ 4 h (D16; VPD limits not yet sourced).
+4. **Real sensor faults** — 7 hard-fault events in the Reference compartment (out-of-range values, glitches, HumDef mismatches;
+   D9, D14): few, but genuine; kept (flagged, not deleted) as a small real test set. Sub-ambient CO₂ from step 1 turned out to be
+   crop uptake, not a fault (EDA step 2).
+5. **Interior check** (D22) — alarms away from the edges of injected events, because splices and steps credit change detectors.
 
 ## 7. Methods (overview)
 
 One Git branch per method family, all branched from `main` after EDA (see `METHODOLOGY.md` §1).
 
-| # | Branch | Method | Assumption relaxed |
-|---|--------|--------|--------------------|
-| 1 | `method/01-univariate-baseline` | Per-variable thresholds (z-score / quantile bands) | — (reference point) |
-| 2 | `method/02-mahalanobis` | Classical Mahalanobis distance, χ² / F thresholds | — (the starting model) |
-| 3 | `method/03-robust-mcd` | Minimum Covariance Determinant (MCD) | clean training data |
-| 4 | `method/04-pca-mspc` | PCA-based Multivariate Statistical Process Control: Hotelling T² + SPE, contribution plots | rank/collinearity; type of anomaly |
-| 5 | `method/05-regime-conditional` | Regime-wise Mahalanobis; Gaussian Mixture Model (GMM) | single Gaussian regime |
-| 6 | `method/06-residual-based` | Mahalanobis on residuals of VAR / Kalman filter | independence in time |
-| 7 | `method/07-mewma` | Multivariate EWMA / CUSUM control charts | single-time-step detection (slow drifts) |
-| 8 | `method/08-benchmarks` | Isolation Forest, Local Outlier Factor, autoencoder | Gaussian shape altogether |
+All eight branches are evaluated and merged into `main` (PRs #1–#8); one-line outcome each (reports in `reports/<method>/`).
+
+| # | Branch | Method | Assumption relaxed | Outcome (v0.3) |
+|---|--------|--------|--------------------|----------------|
+| 1 | `method/01-univariate-baseline` | Per-variable thresholds (z-score / quantile bands) | — (reference point) | calibrated; blind to in-range correlation breaks (H1 premise) |
+| 2 | `method/02-mahalanobis` | Classical Mahalanobis distance, χ² / F thresholds | — (the starting model) | calibrated under the blocked split; sees in-range breaks, weakly |
+| 3 | `method/03-robust-mcd` | Minimum Covariance Determinant (MCD) | clean training data | rejects normal sunny/spring operation → miscalibrated; "normal" is a mixture, not contaminated |
+| 4 | `method/04-pca-mspc` | PCA-based Multivariate Statistical Process Control: Hotelling T² + SPE, contribution plots | rank/collinearity; type of anomaly | no gain at p = 3; SPE does not isolate breaks |
+| 5 | `method/05-regime-conditional` | Regime-wise Mahalanobis; Gaussian Mixture Model (GMM) | single Gaussian regime | regime-only miscalibrated; context regression (regime + diurnal + weather) calibrated and strong |
+| 6 | `method/06-residual-based` | Mahalanobis on residuals of VAR / Kalman filter | independence in time | VARX = calibrated change detector; static residual with set-points = best state detector |
+| 7 | `method/07-mewma` | Multivariate EWMA / CUSUM control charts | single-time-step detection (slow drifts) | MEWMA on the static residual: best stuck-sensor / drift detection, rare alarms |
+| 8 | `method/08-benchmarks` | Isolation Forest, Local Outlier Factor, autoencoder | Gaussian shape altogether | below the white-box models on every anomaly type |
 
 ## 8. Deliverables
 
 - Reusable package `src/greenhouse_ad/` (data loading, features, injection, evaluation, detectors).
 - EDA report and data dictionary.
 - One results report per method branch (`reports/<method>/RESULTS.md`).
-- Final comparison: calibration, recall per anomaly type, false alarms/day, detection delay, attribution accuracy.
+- Final comparison: calibration, recall per anomaly type, false alarms/day, detection delay, attribution accuracy —
+  delivered in `reports/final-comparison/RESULTS.md` (`notebooks/09_final-comparison/`).
 
 ## 9. Risks
 
@@ -137,7 +144,7 @@ One Git branch per method family, all branched from `main` after EDA (see `METHO
 | Actual variables differ from expectations | EDA step 1 is a hard gate; this document is revised afterwards. |
 | Injected anomalies are too easy / unrealistic | Correlation-break injection preserves marginals by construction; magnitudes calibrated on observed variability. |
 | Results specific to one compartment's control strategy | Cross-compartment experiment. |
-| Temporal leakage between train and test | Strictly chronological splits with a gap buffer. |
+| Temporal leakage between train and test | Blocked 7-day split with a 1-day gap buffer (D10, D12); a chronological split as a robustness run. |
 
 ## 10. Glossary
 
@@ -159,3 +166,45 @@ One Git branch per method family, all branched from `main` after EDA (see `METHO
 | **LOF** | Local Outlier Factor |
 | **PR-AUC** | Area under the precision–recall curve |
 | **CV** | Coefficient of variation (std / mean) |
+| **RBC** | Reconstruction-based contribution — drop in D² when one variable is replaced by its best reconstruction from the others |
+| **VARX** | Vector autoregression with exogenous inputs |
+| **ARL₀** | In-control average run length — mean time between false-alarm episodes |
+| **Interior excess** | Share of injected events with an alarm away from their edges, minus the same share on clean data (D22) |
+
+## 11. Outcome (v0.3, 2026-10-25)
+
+Final comparison of 15 detectors under `protocol-v1` (`reports/final-comparison/RESULTS.md`, EXP-2026-10-25-016).
+
+### 11.1 Hypotheses
+
+| | Verdict | Evidence |
+|---|---------|----------|
+| **H1** | **Supported.** Multivariate models detect correlation breaks whose values stay inside the marginal bands; univariate bands do not. | Interior excess on in-band I2 breaks: univariate −0.04 (95 % CI −0.06 – −0.02), global Mahalanobis 0.08 (0.04–0.13), context regression 0.17, static residual with set-points 0.33, MEWMA λ = 0.2 0.34. |
+| **H2** | **Mostly refuted, reframed.** The global model is calibrated under the blocked split; conditioning on regime labels alone *breaks* calibration; conditioning on continuous context (diurnal, weather, set-points) with an empirical tail is calibrated. χ² limits fail through heavy tails, not autocorrelation. The real calibration risk is temporal: strategy changes (end-of-season wind-down, D15; a CO₂ trial, D20). | Global Mahalanobis 0.51 % (0.22–0.90) at α = 1 %; per-regime Gaussian 1.91 % (1.16–2.76); context residuals 0.84–1.23 %; whitened VARX innovations under χ² 4.6 % (methods 02, 05, 06). |
+| **H3** | **Split refuted; attribution supported.** At p = 3 without low-dimensional structure, T² and SPE do not separate anomaly types; reconstruction-based contributions identify the injected variable reliably. | SPE dominates spikes and drifts as often as breaks (method 04); RBC top-1 attribution 0.86–0.91 for the Mahalanobis, residual and chart models. |
+| **H4** | **Not supported** (exploratory). Alarms are not more frequent in disease-risk windows; humid nights are normal operation, and context models do not flag them. | Alarm-rate ratio inside / outside D16 windows ≤ 1.30 for all detectors, no interval above 1 (4-h windows). |
+
+### 11.2 Recommended detector (D23)
+
+**MEWMA (λ = 0.2) on the static context residual** — X minus a linear prediction from regime, UTC-hour harmonics, instantaneous
+weather and climate set-points; chart covariance and threshold from the training rows. It is in the top group for five of six
+anomaly categories (all but isolated spikes), calibrated (1.07 %, 0.48–1.76 at α = 1 %), detects all 7 real faults, sends about
+two notifications a week, and explains each alarm per variable (RBC, top-1 0.91). Alternative when isolated spikes matter more
+than stuck sensors and drifts: its Bonferroni combination with the static residual (K-SE).
+
+### 11.3 What the project learned
+
+1. **"Normal" is conditional.** The information is in X *given* context; most of the work is choosing exogenous context
+   (regime, time of day, weather, set-points) and excluding feedback variables (vents and pipes react to X within the step).
+2. **Calibrate on the statistic's own training tail.** Gaussian limits (χ², F, the textbook MEWMA covariance) fail on these
+   residuals; validation quantiles are distorted by strategy changes.
+3. **Detectors specialise.** One-step innovations detect changes, static residuals detect states, accumulating charts detect
+   persistence; an evaluation must be able to tell them apart (interior check, D22).
+4. **White-box was not a handicap.** The best black-box benchmark (autoencoder) is below the context-residual models on every
+   anomaly type.
+
+### 11.4 Limits and open points
+
+- One season, one crop, six compartments; anomalies mostly synthetic (D19); 7 real faults, all in one compartment.
+- H4 rests on a proxy duration (D16) and has no disease labels.
+- Open: literature for VPD limits and RH-duration classes (Baptista et al. 2012; Prenger & Ling) — see `PROGRESS.md`.
