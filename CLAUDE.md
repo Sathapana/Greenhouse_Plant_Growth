@@ -46,7 +46,9 @@ No linter or formatter is configured.
   humidity deficit, D16 `risk_windows`), `injection.py` (I1–I5 into test rows, seeded, ground-truth table),
   `tails.py` (χ² / F log tail probabilities without underflow, for −log10 p scores).
   `evaluate.py` runs the frozen protocol for any detector (`evaluate(make_detector, load(compartment))`).
-  `src/greenhouse_ad/detectors/base.py` holds the `Detector` protocol; each method branch adds one module there.
+  `src/greenhouse_ad/detectors/base.py` holds the `Detector` protocol; each method branch adds one module there;
+  `detectors/combined.py` (Bonferroni max of −log10 p detectors) was added on `main` for the final comparison
+  (`notebooks/09_final-comparison/`, `reports/final-comparison/`).
   Protocol checks (not EDA, not method results) live in `notebooks/00_protocol/`.
 - Every detector implements the `Detector` protocol in `METHODOLOGY.md` §2.1: `fit`, `score` (higher = more
   anomalous, same index as X), `threshold(alpha)`, and a mandatory `explain` (per-variable contributions).

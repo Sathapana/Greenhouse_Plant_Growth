@@ -17,6 +17,7 @@
 | `method/06-residual-based` | ✅ merged into `main` (PR #6) | `protocol-v1` | Primary VARX(6) calibrated (test 0.92 % at α = 1 %), unaffected by wind-down; χ² 4.6 % (tails, not dependence); a change detector — I2–I5 recall from injection edges (interior excess ≈ 0) → D22. Static S with set-points: best PR-AUC so far, in-band I2 +0.12 and I5 +0.25 vs Rc, 1.23 % (EXP-2026-10-25-013) |
 | `method/07-mewma` | ✅ merged into `main` (PR #7) | `protocol-v1` | Primary E (MEWMA λ = 0.05 on S): interior I3 0.24 / I4 0.70 — best persistent-fault detection (vs S +0.09 / +0.32); 0.19 notifications/day; test 1.31 %, validation 4.4 % with wind-down; spikes and short faults missed (4/7). E-0.2: 1.07 %, 7/7, best PR-AUC on I2/I3/I5. Textbook Σ_Z off by 10³–10⁵; MCUSUM on S never resets (EXP-2026-10-25-014) |
 | `method/08-benchmarks` | ✅ merged into `main` (PR #8) | `protocol-v1` | White-box methods better: primary IF-C nearly blind (0/7 real faults, PR-AUC 0.20); best benchmark AE-C 7/7, PR-AUC 0.51, wins only I4 vs S (+0.08) and is below E-0.2 there; S best mean PR-AUC 0.58 (EXP-2026-10-25-015) |
+| Final comparison (`main`) | ✅ evaluated 2026-10-25 | `protocol-v1` | 15 detectors incl. 3 combinations; E-0.2 top group in 5/6 categories (not spikes), 1.07 %, 7/7, 0.27 notif./day; S best PR-AUC; combinations do not dominate; H4 not supported; D23: E-0.2 recommended (EXP-2026-10-25-016) |
 
 ### EDA checklist (`METHODOLOGY.md` §3)
 
@@ -53,9 +54,11 @@
     persistent-fault detector; E-0.2 best compromise.
 12. ~~`method/08-benchmarks`~~ → evaluated 2026-10-25 (EXP-2026-10-25-015); merged into `main` via PR #8 (D5). White-box
     methods better than the black-box benchmarks. **All eight method branches merged.**
-13. Final comparison on `main` (D5): all detectors, pooled metrics; candidate combined detectors (S or V + a chart on S).
-14. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-15. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+13. ~~Final comparison on `main` (D5)~~ → 2026-10-25 (EXP-2026-10-25-016; `reports/final-comparison/RESULTS.md`).
+    D23 approved 2026-10-25: E-0.2 recommended, K-SE as the spike-sensitive alternative.
+14. `PROJECT.md` v0.3 with the H1–H4 verdicts and the D23 recommendation.
+15. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
+16. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -83,6 +86,7 @@
 | D20 | 2026-10-25 | **Keep** the Automatoes CO₂-enrichment week (`co2_sp` 1000 ppm, 2020-01-21 12:30 → 01-27 14:05 UTC; 1,747 training rows) in the fit mask — no protocol change | EXP-2026-10-25-009: the rows the MCD rejects (method 03) are set-point-driven — CO2air tracks `co2_vip` with the usual offset (42 ppm), no QC flag, Tair/RH unremarkable, other compartments unchanged. Flag-don't-delete (D7) targets faults; strategy changes are kept elsewhere (D15). Excluding it narrows Automatoes σ(CO₂) 156 → 138 ppm and moves test calibration 0.57 → 1.16 % (still within CI) | Exclude the episode from fitting (needs a general strategy-change rule for all compartments, `protocol-v2`, re-run of methods 01–03); flag it as a new QC kind (it is not a fault) |
 | D21 | 2026-10-25 | Add **no** season features to `features.context`; add one shared helper `features.diurnal(index)` (sin/cos of the UTC hour, harmonics 1–2) for branches 05/06. No protocol change | EXP-2026-10-25-011: day/season structure is carried by existing context — det ratio regime 0.175 → + diurnal 0.084 → + weather 0.044 → + set-points 0.008; daylight_24h / iglob_24h / tout_24h add 0.006 and ≤ 0.02 R²; after weather conditioning the MCD rejects day and night equally (7.5 / 7.7 %), with set-points spring and winter too (8.3 / 7.8 %). Diurnal harmonics are the one ingredient not yet shared (regime → + diurnal halves the det ratio) | Add nothing (each branch derives harmonics from the index — risks inconsistent definitions); add the three season features anyway (no measurable gain; more columns to keep causal) |
 | D22 | 2026-10-25 | Add a supplementary **interior check** to the evaluation harness: for events longer than 30 min, an alarm in [start + 15 min, end − 15 min] with its null on clean data (`metrics.interior_detection`, `evaluate` columns `interior_detected` / `interior_null`, summary `interior recall` / `interior null`). Not a detection rule; `protocol-v1` unchanged, methods 01–05 stand (chosen by the user: option a) | Method 06: one-step innovation detectors (VARX, Kalman) alarm at the spliced edges of I2/I5 (onset 70–83 %) and at the jump back after I3/I4, with interior excess ≈ 0, while static models detect the anomalous state (interior excess S +0.15 … +0.51). D19's injections therefore credit change detectors for event edges; the interior check makes this visible for branches 06–08 and the final comparison | (b) `protocol-v2` with blended injection edges or a revised detection rule (re-run of 01–06); (c) documented caveat only |
+| D23 | 2026-10-25 | Recommend **E-0.2** — MEWMA (λ = 0.2) on the static context residual S (regime, UTC-hour harmonics, weather, set-points; Σ_Z and threshold from the training rows) — as the single detector for these data; **K-SE** (S ⊕ E-0.2) as the alternative when isolated spikes matter more than stuck sensors and drifts | EXP-2026-10-25-016: E-0.2 is in the top group (overlapping 95 % intervals) for 5 of 6 categories — I2 0.41, in-band I2 0.34, I3 0.24, I4 0.64, I5 0.50 — and weak only on spikes (I1 0.42); calibrated 1.07 % (0.48–1.76); 7/7 real faults; 0.27 notifications/day; attribution 0.91. K-SE recovers spikes (0.83) but loses I3/I4 (0.16 / 0.45) at 0.72 notifications/day | S alone (best PR-AUC 0.57, top for I2/I5, but 1.34 notifications/day and weak on I3/I4); E (λ = 0.05: best I3/I4, but 4/7 real faults, I1 0.08); no single recommendation (trade-off table only) |
 
 ## Open questions (to be answered by EDA)
 
@@ -234,3 +238,9 @@
   context), IF on X, LOF, dense autoencoder; validation-tail thresholds (conservative on test, 0.39–0.77 %). IF-C 0/7 real faults,
   interior excess ≈ 0, PR-AUC 0.20; AE-C 7/7, PR-AUC 0.51, beats S only on I4 (+0.08, CI 0.02–0.16). §4.8 answer: the white-box
   methods are better. All eight branches merged. Lab book: EXP-2026-10-25-015.
+- **Final comparison** (`main`, `notebooks/09_final-comparison/01_comparison.ipynb`, `reports/final-comparison/RESULTS.md`):
+  15 detectors (branch primaries, best variants, 3 Bonferroni combinations via new `detectors/combined.py` + tests, 103 pass),
+  pooled calibration with cluster bootstrap, per-type (interior) excess with event bootstrap, H4. All branch numbers reproduced.
+  Only Ra and R75 miscalibrated; E-0.2 top group in 5/6 categories; combinations do not dominate; H4 not supported (ratio ≤ 1.30,
+  no interval above 1). Verdicts: H1 supported, H2 mostly refuted, H3 split refuted / attribution supported, H4 not supported.
+  D23 approved (E-0.2 recommended; K-SE alternative). Lab book: EXP-2026-10-25-016.

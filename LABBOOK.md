@@ -32,6 +32,7 @@
 | [EXP-2026-10-25-013](#exp-2026-10-25-013) | 2026-10-25 | Method 06 — residual-based detectors (VARX, Kalman) | completed | VARX calibrated (0.92 %), wind-down-robust, but a change detector (interior excess ≈ 0; χ² 4.6 %); static S with set-points best PR-AUC so far; D22 interior check, shared tail fix |
 | [EXP-2026-10-25-014](#exp-2026-10-25-014) | 2026-10-25 | Method 07 — multivariate control charts (MEWMA, MCUSUM) | completed | MEWMA on S: best I3/I4 so far (interior +0.09 / +0.32 vs S), ≈ 1 notification/week; misses spikes and short faults; E-0.2 best compromise; MCUSUM on S never resets |
 | [EXP-2026-10-25-015](#exp-2026-10-25-015) | 2026-10-25 | Method 08 — black-box benchmarks (Isolation Forest, LOF, autoencoder) | completed | White-box better: IF-C 0/7 real faults, PR-AUC 0.20; best benchmark AE-C wins only I4 vs S (+0.08), below E-0.2 there |
+| [EXP-2026-10-25-016](#exp-2026-10-25-016) | 2026-10-25 | Final comparison of all methods; hypotheses H1–H4 | completed | E-0.2 top group in 5/6 categories, calibrated, 7/7, 0.27 notif./day; combinations do not dominate; H1 supported, H2 mostly refuted, H3 split refuted / attribution supported, H4 not supported; D23: E-0.2 recommended |
 
 ---
 
@@ -2185,3 +2186,90 @@ over six compartments incl. D22; paired comparisons (2000 bootstrap resamples of
 - Liu, F. T., Ting, K. M. & Zhou, Z.-H. (2008). Isolation forest. *Proc. IEEE ICDM*, 413–422.
 - Breunig, M. M., Kriegel, H.-P., Ng, R. T. & Sander, J. (2000). LOF: identifying density-based local outliers. *Proc. ACM SIGMOD*, 93–104.
 - Related: EXP-2026-10-25-013 (method 06), EXP-2026-10-25-014 (method 07).
+
+---
+
+<a id="exp-2026-10-25-016"></a>
+## EXP-2026-10-25-016 — Final comparison of all methods; hypotheses H1–H4
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-016
+status: completed
+protocol: protocol-v1
+branch: main (after PRs #1–#8)
+tags: [final-comparison, combined, h1, h2, h3, h4, risk-windows, recommendation]
+```
+
+### Context
+
+All eight method branches are merged (D5). This experiment re-runs the primaries and the best variants of every branch under one
+harness, adds three combined detectors (`detectors.combined`), pools the metrics with intervals, tests H4 for the first time and
+gives verdicts on H1–H4. Report: `reports/final-comparison/RESULTS.md`; notebook `notebooks/09_final-comparison/01_comparison.ipynb`.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · scipy 1.18.1 · scikit-learn 1.9.1 · statsmodels 0.15.0
+Seeds     : injection copy_seed base 0; bootstrap seed 0; model random_state 0
+```
+
+### Objective
+
+**Goal:** Compare all detectors on equal terms and decide which hypotheses hold.
+
+**Hypotheses:**
+- **H-bl** A combination of a state detector and an accumulating chart (K-SE) dominates its components (top group on every
+  category).
+- **H-bm** (H4) Alarms are more frequent inside D16 risk windows than outside (rate ratio > 1, interval above 1).
+
+### Operations
+
+15 detectors (G, M, R75, P\*, Ra, Rc, S, V, E, E-0.2, IF-C, AE-C, K-SE = S ⊕ E-0.2, K-VE = V ⊕ E, K-SVE = S ⊕ V ⊕ E; ⊕ = Bonferroni max of
+−log10 p at α/k), design declared before running. `evaluate` per compartment; clean-data alarms at α = 1 % from a second fit per
+detector and compartment; pooled test rate with a (compartment × week-block) cluster bootstrap; per-type excess (I1) / interior
+excess (I2–I5, D22) with an event bootstrap; best-per-category with overlapping intervals; H4 rate ratio inside/outside
+`physics.risk_windows` (D16, unflagged RH) on clean val + test rows, cluster bootstrap, D = 1, 2, 4, 6 h. Smoke test of all cells on
+a 3-detector / 2-compartment copy before the full run; results cached in `data/processed/final_comparison.pkl`.
+
+### Results
+
+- **Reproducibility:** all per-type numbers equal the branch reports.
+- **Calibration (pooled test, α = 1 %):** intervals contain or lie below 1 % for all detectors except Ra 1.91 % (1.16–2.76) and
+  R75 2.51 % (1.36–3.81).
+- **Best per category (not distinguishable):** I1 K-VE 0.93 (V, K-SVE); I2 S 0.42 (E-0.2, K-SE); in-band I2 E-0.2 0.34 (S, K-SE);
+  I3 E 0.24 (E-0.2); I4 E 0.69 (E-0.2); I5 S 0.51 (Ra, E-0.2, K-SE).
+- **E-0.2:** top group in 5 of 6 categories (not I1, 0.42); 1.07 % (0.48–1.76); 7/7 real faults; 0.27 notifications/day;
+  attribution 0.91; PR-AUC 0.45. **S:** PR-AUC 0.57 (best), 1.34 notifications/day, I3 0.15, I4 0.38.
+- **K-SE:** I1 0.83, in-band I2 0.26, I3 0.16, I4 0.45, I5 0.43; 0.72 notifications/day — below E-0.2 on I3/I4.
+- **H4:** ratio inside/outside ≤ 1.30 for all detectors at D = 4 h, no interval above 1; R75 0.34 (0.13–0.66) and IF-C 0.06
+  below 1; at D = 6 h point ratios 1.3–1.6 for the context models.
+
+### Interpretation
+
+- The detectors specialise: change detectors for spikes, accumulating charts for persistent faults, static context residuals for
+  correlation breaks and context swaps. The MEWMA with short memory on the static residual covers the most ground.
+- Bonferroni combination dilutes each component (α/k): combining adds the union of strong signals but loses the marginal ones.
+- Humid risk windows are normal operation in these compartments; anomaly detectors find nothing special in them.
+
+### Negative Results
+
+- **H-bl refuted:** K-SE is not in the top group for I1, I3 and I4.
+- **H-bm refuted** (H4 not supported).
+- **PROJECT.md hypotheses:** H1 supported; H2 mostly refuted and reframed (global model calibrated; regime-only conditioning
+  miscalibrated; context residuals with empirical tails calibrated; χ² fails through heavy tails; real risk = strategy changes);
+  H3 split refuted, attribution supported (RBC 0.86–0.91); H4 not supported.
+
+### Status & Summary
+
+- **Completed.** **D23** (approved 2026-10-25): E-0.2 is the recommended single detector; K-SE the spike-sensitive
+  alternative.
+
+### Next Steps
+
+1. Revise `PROJECT.md` (v0.3) with the H1–H4 verdicts and the D23 recommendation.
+
+### References
+
+- `reports/final-comparison/RESULTS.md`, `notebooks/09_final-comparison/01_comparison.ipynb`, `src/greenhouse_ad/detectors/combined.py`
+- Related: EXP-2026-10-25-006 … -015 (methods 01–08), EXP-2026-10-25-003 (EDA 07, D16).
