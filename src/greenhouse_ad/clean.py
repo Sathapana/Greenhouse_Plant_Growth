@@ -17,9 +17,12 @@ Reasons, in order of precedence
 ``missing``          NaN in the raw file (outages, see DATA_DICTIONARY §6)
 ``out_of_range``     physically impossible: Rhair ∉ (0, 100], CO2air ≤ 0 (−499 = error code), Tair ∉ [0, 50]
 ``glitch``           spike-and-return: |x − centred 7-step median| > limit (Tair 5 °C, Rhair 25 %)
+``humdef_mismatch``  Tair and Rhair: the process computer's ``HumDef`` differs from ``humidity_deficit(Tair, Rhair)``
+                     by > 0.5 g/m³ — normally they agree to rounding (≤ 0.07 g/m³), so the logged Tair/Rhair are not
+                     the values the climate computer saw (EDA 05, Reference 2019-12-16 and 2020-01-08)
 ``ceiling``          CO2air at the sensor maximum (2000 ppm) — censored, true value unknown
 ``co2_spike``        one-sample CO2 excursion > 500 ppm from the centred median — suspect, not proven
-``halo``             within ±2 steps of an out_of_range / glitch row in *any* monitored variable
+``halo``             within ±2 steps of an out_of_range / glitch / humdef_mismatch row in *any* monitored variable
                      (faults hit the measuring box, so neighbours and other variables are unreliable)
 ``led_nan_artifact`` Tot_PAR_Lamps = 0 while lamps are on and all LED intensities are NaN
 """
@@ -44,6 +47,13 @@ GLITCH_LIMITS = {"Tair": 5.0, "Rhair": 25.0}   # ≈ p99.99 of pooled |5-min ste
 CO2_SPIKE_LIMIT = 500.0
 GLITCH_WINDOW = 7
 HALO_STEPS = 2
+HUMDEF_LIMIT = 0.5   # g/m³; ≈ 7× the largest rounding residual in the AI compartments (EDA 05)
+
+
+def humidity_deficit(t_air, rh):
+    """Absolute humidity deficit (g/m³): saturation vapour density (Tetens, ideal gas) × (1 − RH/100)."""
+    es = 0.6108 * np.exp(17.27 * t_air / (t_air + 237.3))          # kPa
+    return 1e6 * es / (461.5 * (t_air + 273.15)) * (1 - rh / 100)
 
 
 def to_utc(df: pd.DataFrame, freq: str = "5min") -> pd.DataFrame:
@@ -68,6 +78,7 @@ def qc_reasons(df: pd.DataFrame) -> pd.DataFrame:
     """One column per monitored variable (+ ``Tot_PAR_Lamps``): reason string, or NA if clean."""
     hard = {}
     rules = {}
+    mismatch = (df["HumDef"] - humidity_deficit(df["Tair"], df["Rhair"])).abs() > HUMDEF_LIMIT
     for v in X_VARS:
         x = df[v]
         if v == "CO2air":
@@ -80,9 +91,10 @@ def qc_reasons(df: pd.DataFrame) -> pd.DataFrame:
             oor = (x <= lo) | (x > hi) if v == "Rhair" else (x < lo) | (x > hi)
             glitch = _deviation(x) > GLITCH_LIMITS[v]
             ceiling = spike = pd.Series(False, index=df.index)
-        hard[v] = oor | glitch
+        inconsistent = mismatch if v != "CO2air" else pd.Series(False, index=df.index)
+        hard[v] = oor | glitch | inconsistent
         rules[v] = [("missing", x.isna()), ("out_of_range", oor), ("glitch", glitch),
-                    ("ceiling", ceiling), ("co2_spike", spike)]
+                    ("humdef_mismatch", inconsistent), ("ceiling", ceiling), ("co2_spike", spike)]
 
     any_hard = pd.concat(hard, axis=1).any(axis=1)
     halo = any_hard.astype(int).rolling(2 * HALO_STEPS + 1, center=True, min_periods=1).max().astype(bool)

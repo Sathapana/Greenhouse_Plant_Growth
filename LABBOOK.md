@@ -17,6 +17,7 @@
 | [EXP-2026-10-24-003](#exp-2026-10-24-003) | 2026-10-24 | EDA step 2 — data quality and cleaning rules | completed | Clock switch located; 3 of 5 step-1 rules flag real behaviour, not faults → `clean.py` (D8, D9) |
 | [EXP-2026-10-24-004](#exp-2026-10-24-004) | 2026-10-24 | EDA step 3 — univariate distributions and band calibration | completed | Seasonal drift breaks chronological-split calibration → blocked split proposed (D10); logit RH (D11) |
 | [EXP-2026-10-24-005](#exp-2026-10-24-005) | 2026-10-24 | EDA step 4 — temporal structure, buffer and resampling | completed | Anomaly memory ≈ 3–4 h; 1-day buffer, keep 5 min; rate metrics need block-bootstrap CIs (D12) |
+| [EXP-2026-10-25-001](#exp-2026-10-25-001) | 2026-10-25 | EDA step 5 — actuator response, regimes, pipe role, open fault questions | completed | Regimes = sun × lamps (D13); pipes = context (D6); 2020-01-08 ramp = measurement fault → `humdef_mismatch` rule (D14); CO₂ spikes = dosing plumes |
 
 ---
 
@@ -676,3 +677,146 @@ at 5 / 15 / 30 / 60 min.
 
 - `notebooks/00_eda/04_temporal.ipynb`
 - Related: EXP-2026-10-24-004 (blocked split and baseline bands evaluated here)
+
+---
+
+<a id="exp-2026-10-25-001"></a>
+## EXP-2026-10-25-001 — EDA step 5: actuator response, regimes, pipe temperatures, open fault questions
+
+```yaml
+date: 2026-10-25
+experiment_id: EXP-2026-10-25-001
+status: completed
+tags: [eda, actuators, cross-correlation, regimes, data-quality, humdef, co2-dosing]
+```
+
+### Context
+
+Conditional methods (branch 05) need a regime definition (Q3); D6 left the heating-pipe temperatures undecided between
+X and C (Q7); EDA 02 left two fault questions open — the Reference Tair ramp to 34.3 °C on 2020-01-08 (Q11) and the
+one-sample CO₂ spikes (Q12). Notebook: `notebooks/00_eda/05_actuator_response.ipynb`. X = {Tair, logit RH, CO2air}
+via the new shared `features.monitored`; flagged rows set to NaN. The data come from closed-loop control: actuators
+react to X and switch together with set-point changes, so all responses describe the controlled system.
+
+### Environment
+
+```text
+Execution : Windows 11, uv-managed .venv · Python 3.12.6 · pandas 3.1.0 · numpy 2.5.4 · statsmodels 0.15.0 · matplotlib 3.11.2
+Code      : notebook + src/greenhouse_ad/clean.py (new rule humdef_mismatch, humidity_deficit); executed end-to-end with
+            jupyter nbconvert --execute --inplace (outputs saved)
+```
+
+### Objective
+
+**Goal:** Measure the climate response to each actuator and its lag; derive regimes, the role of the pipe temperatures,
+and answers to Q11/Q12.
+
+**Hypotheses:**
+- **H-p** Lamps, vents and dosing change X within 30 min; heating is slower.
+- **H-q** A small set of exogenous regimes (sun, lamps) explains most of the regime-related variance of X, and the
+  correlation structure of X differs between those regimes.
+- **H-r** The pipe temperatures behave like controller outputs (commanded, reacting to Tair), not like climate states.
+- **H-s** The 2020-01-08 Tair ramp is a grower strategy (it follows a set-point ramp), not a fault.
+- **H-t** The CO₂ spikes are sampling faults (unrelated to dosing, either sign).
+
+### Operations
+
+1. Actuator inventory: zero share, distinct values, lamp use by month.
+2. Cross-correlation of 5-min changes Δactuator(t) vs ΔX(t + k), k = −24 … +24 steps, for lamps→Tair, lee vent→Tair/RH,
+   dosing→CO₂, pipes→Tair.
+3. Event-aligned means x(t + k) − x(t − 1) for switching events (threshold crossed after ≥ 1 h on the other side, held
+   ≥ 30 min): lamps on/off, dosing on, lee vent > 5 %, rail pipe on.
+4. Regime candidates scored by η² (share of variance explained by regime means): sun (Iglob > 10 W/m²), lamps, sun × lamps,
+   heating, vents, blackout; hour of day and month as references. Correlations of X within the sun × lamps regimes;
+   regime occupancy by month and by blocked-split set.
+5. Pipes: off share, set-point tracking while on, lag-0 correlation with ΔTair; the 2020-01-30 Tair dropout.
+6. Q11: |HumDef − humidity_deficit(Tair, Rhair)| per compartment (Tetens + ideal gas); the 2020-01-08 window against
+   set-points, actuators and the other compartments; longest runs of 5-min Tair changes of ±0.15…0.35 °C.
+7. Q12: CO₂ spikes vs dosing state, dosing starts (±2 steps), lamps, sign; p99 |ΔCO₂| with and without dosing.
+
+### Results
+
+**Lags (ΔX on Δactuator).** Lamps → Tair: peak at +5–10 min, r 0.09–0.27. Lee vent → Tair: r = +0.04…+0.44 at k = 0,
+−0.21…−0.44 at k = +1. Lee vent → logit RH at k = −1: +0.20…+0.35 in 4 compartments. Dosing → CO₂: peak at k = 0, r 0.27–0.38.
+Rail pipe → Tair: −0.03…−0.12 at k = 0, negative also at k = −1.
+
+**Event responses.** Lamps on: Tair +1.5–2.1 °C after 30 min (all 6). Dosing on: CO₂ +65–120 ppm after 30 min.
+Lamps off: Tair −0.9 … −7.2 °C after 3 h depending on strategy. Rail pipe on: Tair ≤ 0.5 °C within 1 h, +0.2–1.5 °C after 3 h.
+
+**Regimes (η², median over compartments, Tair / logit RH / CO₂).**
+
+| Regime | Tair | logit RH | CO₂ |
+|--------|------|----------|-----|
+| sun | 46 % | 19 % | 1 % |
+| lamps | 4 % | 2 % | 20 % |
+| **sun × lamps** | **63 %** | **27 %** | **21 %** |
+| heating on | 5 % | 6 % | 1 % |
+| lee vent open | 2 % | 10 % | 6 % |
+| blackout closed | 23 % | 19 % | 1 % |
+| (ref) hour of day | 61 % | 33 % | 29 % |
+| (ref) month | 9 % | 26 % | 17 % |
+
+Within-regime correlations change sign: Reference ρ(T, CO₂) +0.39 night vs −0.25 day; TheAutomators ρ(T, RH) −0.54 day
+vs +0.17 night+lamps; Digilog ρ(T, CO₂) −0.60 day vs +0.10 day+lamps. Lamp regimes: ≈ 70 % of rows in Dec–Feb, ≈ 6 % in May;
+split sets have similar regime mixes (each regime 16–29 % per set).
+
+**Pipes.** Off (= 0) 27–96 % of rows; smallest non-zero 9–22 °C. While on with a minimum set-point active, > 3 °C below it
+in ≤ 1.1 % of rows. 2020-01-30: pipe 32 → 67 °C in response to the faulty Tair reading.
+
+**Q11.** |HumDef − f(Tair, RH)|: median 0.02 g/m³, max 0.07–0.08 in every AI compartment; Reference p99.9 2.79, max 37.
+On 2020-01-08 07:50–10:25 HumDef = 0.3–0.4 g/m³ while the logged Tair/RH imply 2.8–5.8; logged Tair rises at a constant
+≈ 3 °C/h (39 consecutive ramp steps; longest elsewhere 10–14) to 34.3 °C, then −11 °C in one step; heating at full power
+(pipe ≈ 65 °C), vents shut, logged Tair 2–4 °C above the heating set-point; other compartments 22–25 °C. 10:40–11:20:
+vents open to 83 %, heating off, HumDef still off by ≈ 1.1 g/m³. Only other mismatch episode: Reference 2019-12-16
+11:05–14:05. With the rule `humdef_mismatch` (> 0.5 g/m³ → hard fault on Tair, Rhair): Reference real-fault events
+6 → 7, rows 43 → 109; no flags in other compartments.
+
+**Q12.** All 71 spikes upward. AICU (61): 98 % during dosing (65 % of all rows), 30 % within ±2 steps of a dosing start
+(8 %), 100 % lamps on (49 %). Automatoes and IUACAAS similar. p99 |ΔCO₂| during dosing 99–265 ppm vs 61–116 ppm otherwise.
+
+### Interpretation
+
+- All actuator effects relevant to detection play out within ≈ 1 h — far inside the 1-day buffer (D12).
+- Vents and pipes are in a **feedback** loop with X (they react within the same 5-min step). Using them as regime labels
+  would condition on the anomaly; they belong in context for residual models. Sun is exogenous and lamps follow a light
+  strategy, so **sun × lamps** is the defensible regime definition (D13, proposed). It matches the hour of day for Tair
+  with 4 classes instead of 24.
+- The sign changes of within-regime correlations mean a pooled Σ averages incompatible structures — a concrete mechanism
+  behind H2, to be quantified in step 6. EDA 03 showed regime-conditional *univariate* bands do not help calibration, so any
+  benefit of regimes must come from the covariance.
+- Pipe temperatures are commanded and zero-coded: context, not monitored (Q7) → D6 can be confirmed.
+- 2020-01-08: the logged Tair/RH are not what the climate computer controlled on for ≈ 3.5 h — a measurement fault with
+  unknown cause (measuring box or logging). HumDef is a free, exact cross-check of the measuring box: it agrees to
+  rounding everywhere else, so the rule has no false positives in 5 of 6 compartments.
+- CO₂ spikes are dosing plumes (sign, timing, co-occurrence): real but local. D9's "suspect" class stands.
+
+### Negative Results
+
+- **H-p confirmed**, but lamps-off and vent-opening responses are dominated by co-scheduled set-point changes (size and
+  sign vary by strategy); event averages cannot isolate physical effects in closed-loop data.
+- **H-q confirmed** for sun × lamps; heating/vents/blackout explain variance too but are rejected as regimes on causal grounds.
+- **H-r confirmed.**
+- **H-s refuted**: the heating set-point did ramp (23 → 27.5 °C), but the logged Tair overshoots it linearly and the
+  control actions contradict it — a fault, not a strategy.
+- **H-t refuted**: spikes are one-signed and tied to dosing.
+- The step-2 rules (univariate spike/range) could not catch Q11; it took a cross-variable consistency check (HumDef).
+
+### Status & Summary
+
+- **Completed.** Takeaway: regimes = sun × lamps; pipes = context; the Reference 2020-01-08 episode is a measurement fault
+  now caught by a HumDef consistency rule; CO₂ spikes are dosing plumes.
+- Proposed decisions for the user: **D13** (regime definition), **D14** (`humdef_mismatch` rule, already implemented in
+  `clean.py`, reversible), confirmation of **D6** (X = {Tair, logit RH, CO2air}).
+
+### Next Steps
+
+1. ~~User decisions on D6, D13, D14~~ → all approved 2026-10-25; `METHODOLOGY.md` §2.1 and §4.5 updated.
+2. Step 6 — multivariate structure per regime (condition number, Mardia, Q–Q of D² vs χ²₃); quantify how much the pooled Σ
+   mis-states the per-regime Σ.
+3. Shared pipeline: `context` builder (sun, lamps, regime, set-points, weather) once D13 is approved.
+
+### References
+
+- `notebooks/00_eda/05_actuator_response.ipynb`
+- Related: EXP-2026-10-24-003 (QC rules; Q11 raised), EXP-2026-10-24-004 (regime-conditional bands),
+  EXP-2026-10-24-005 (buffer).

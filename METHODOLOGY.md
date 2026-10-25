@@ -53,8 +53,9 @@ class Detector(Protocol):
         # per-variable contribution to the score (white-box requirement — mandatory)
 ```
 
-`X` = monitored climate variables; `context` = conditioning variables (lamp state, day/night,
-outdoor weather, set-points) — used by conditional methods, ignored by the others.
+`X` = monitored climate variables {Tair, Rhair, CO2air} (D6); `context` = conditioning variables (lamp state, sun,
+regime, heating-pipe temperatures and other actuators, outdoor weather, set-points) — used by conditional methods,
+ignored by the others.
 Relative humidity enters X as `logit(Rhair/100)` (bounded at 100 %, strongly left-skewed otherwise; D11, EDA step 3).
 
 ### 2.2 Data splits
@@ -168,7 +169,9 @@ Fit PCA with k components on standardised training data.
 - Choice of k: cross-validated reconstruction error or explained-variance criterion, decided on validation data.
 
 ### 4.5 `method/05-regime-conditional`
-(a) Known regimes (from EDA step 5, e.g. lamps × day/night): separate (μ_r, Σ_r); score with the regime's model.
+(a) Known regimes (D13, EDA step 5): **sun × lamps** — night, night+lamps, day, day+lamps, with sun = `Iglob` > 10 W/m²
+and lamps = `AssimLight` > 0. Separate (μ_r, Σ_r); score with the regime's model. Vents, heating and screens are not
+regime labels (they react to X within one step — conditioning on them would condition on the anomaly).
 (b) Unknown regimes: GMM, score = −log p(x). Number of components by BIC (Bayesian Information Criterion).
 *Question:* does conditioning fix the calibration failure seen in 4.2 (H2) and catch I5?
 

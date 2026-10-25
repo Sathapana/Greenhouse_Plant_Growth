@@ -7,7 +7,7 @@
 | Phase / branch | Status | Protocol | Result summary |
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
-| Phase 0 — EDA (`main`) | 🔄 in progress (4/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) |
+| Phase 0 — EDA (`main`) | 🔄 in progress (5/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C |
 | Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
@@ -24,7 +24,7 @@
 - [x] 2 Data quality → cleaning rules (`clean.py`, `DATA_DICTIONARY.md` §7) — 2026-10-24
 - [x] 3 Univariate distributions → candidate bands; blocked split (D10), logit RH (D11) — 2026-10-24
 - [x] 4 Temporal structure → gap-buffer length, resampling step (D12) — 2026-10-24
-- [ ] 5 Actuator response → regime definition
+- [x] 5 Actuator response → regime definition sun × lamps (D13); pipes = context (D6); `humdef_mismatch` rule (D14) — 2026-10-25
 - [ ] 6 Multivariate structure → Mahalanobis assumption diagnostics
 - [ ] 7 Physics features (VPD, dew point) → risk-window definition (literature-sourced)
 - [ ] 8 Compartment comparison → per-compartment vs pooled
@@ -32,9 +32,11 @@
 ## Next actions
 
 1. ~~Implement the blocked split, `logit_rh` and block-bootstrap intervals in the shared pipeline~~ → done 2026-10-25 (see Log).
-2. Confirm or amend D6 (monitored vs context variables).
-3. EDA step 5 — actuator response (lags, regimes; Q3, Q7, Q11, Q12).
-4. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+2. ~~EDA step 5 — actuator response~~ → done 2026-10-25 (EXP-2026-10-25-001).
+3. ~~User decisions on D6, D13, D14~~ → all approved 2026-10-25; `METHODOLOGY.md` §2.1/§4.5 updated.
+4. Add a `context` builder to the shared pipeline (sun, lamps, regime per D13, pipes, set-points, weather).
+5. EDA step 6 — multivariate structure per regime (condition number, Mardia, Q–Q of D² vs χ²₃).
+6. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
 ## Decision log
 
@@ -45,28 +47,30 @@
 | D3 | 2026-10-24 | Workflow: docs + EDA + shared pipeline on `main`; one branch per method, created from tag `protocol-v1` | Identical evaluation protocol across methods; docs conflict-free | Branches from the start |
 | D4 | 2026-10-24 | Outdoor weather = conditioning context, not monitored variable | Glasshouse is ventilated, not closed | Monitor all variables jointly |
 | D5 | 2026-10-24 | Finished method branches are merged back into `main` | Single final benchmark run on `main` with all detectors | Keep branches separate, compare reports |
-| D6 | 2026-10-24 | *Proposed:* monitored X = {Tair, Rhair, CO2air} (+ PipeLow/PipeGrow pending step 5); actuators, computed light, `*_vip`, weather = context C; `HumDef` = cross-check only | No indoor light/airflow sensor; HumDef ≈ f(Tair, Rhair); actuators are bounded/discrete (non-Gaussian) | Put actuators and Tot_PAR into X too (simpler, but mixes controls with states) |
+| D6 | 2026-10-24 | Monitored X = {Tair, Rhair (as logit, D11), CO2air}; actuators incl. heating-pipe temperatures, computed light, `*_vip`, weather = context C; `HumDef` = cross-check only (approved 2026-10-25 after EDA 05: pipes are controller outputs → C) | No indoor light/airflow sensor; HumDef ≈ f(Tair, Rhair); actuators are bounded/discrete (non-Gaussian) | Put actuators and Tot_PAR into X too (simpler, but mixes controls with states) |
 | D7 | 2026-10-24 | Cleaning flags faulty values instead of deleting them | They are real anomalies → real-fault test set | Drop them |
 | D8 | 2026-10-24 | All cleaned data indexed in **UTC** (`clean.to_utc`); local time derived only where control schedules matter | Logger clock changes CET→CEST inside an outage, not at the legal time; UTC is unambiguous and aligns with solar geometry | Keep naive local labels; shift only the post-switch part |
 | D9 | 2026-10-24 | QC reasons in three kinds — **hard fault** (`out_of_range`, `glitch`, `halo`), **censored** (`ceiling`), **suspect** (`co2_spike`). Fitting excludes all flagged rows; the real-fault test set uses hard faults only | Suspect spikes may be real dosing plumes; censored values are real but unknown | One boolean flag without reasons; generic spike detector (rejected: flags hundreds of real control transients) |
 | D10 | 2026-10-24 | Replace the chronological 60/20/20 split by a **blocked split**: 7-day blocks train-train-train-val-test repeated, buffers around val/test blocks (length from step 4); keep a chronological "train past → test future" run as a separate robustness experiment | Chronological split: clean test data (late Apr–May) exceed training 99 % bands 2–27 % of the time (nominal 1 %) because season and strategies drift; every method would look miscalibrated for a reason H2 does not test. Blocked: median 0.0–2.3 % | Chronological split (realistic deployment, but confounds H2); set-point-relative variables (only partly remove drift); periodic refitting (a method choice, not a protocol) |
 | D11 | 2026-10-24 | Monitor `logit(Rhair/100)` instead of `Rhair` | RH bounded at 100 % → skew −1.1 to −2.2; logit gives skew −0.1 to −1.0 and nominal tail rate for Gaussian bands (median 0.28 % vs 0.33 % nominal) | Raw RH with quantile bands; VPD / humidity deficit (derived, step 7) |
 | D12 | 2026-10-24 | Gap buffer = **1 day** each side of val/test blocks; keep the **5-min** step (no resampling); report every rate metric with a **block-bootstrap** 95 % interval (resampling whole days and whole weekly blocks) | Anomaly memory ρ < 0.1 within 2.6–4.1 h; buffers 0–3 days change exceedance ≤ 0.5 pp; at 15/30 min the Tair faults drop from 7× to 1.7× / < 1× above normal noise; alarm runs give n_eff ≈ 200–1,800 per compartment, week-block CIs ≈ 10× i.i.d. | Buffer ≥ 3 days (train share 58 → 47 %, no measurable gain); 15-min means (lose faults); i.i.d. binomial intervals (far too narrow) |
+| D13 | 2026-10-25 | Regimes = **sun × lamps** (night, night+lamps, day, day+lamps); sun = `Iglob` > 10 W/m², lamps = `AssimLight` > 0. Vents, heating and screens are context for residual models, not regime labels | EDA 05: explains a median 63 / 27 / 21 % of Tair / logit RH / CO₂ variance (hour of day: 61 / 33 / 29 % with 24 classes); within-regime correlations change sign; both variables exogenous or scheduled, while vents/pipes react to X in the same 5-min step (conditioning on them would condition on the anomaly) | Sun only (misses CO₂/dosing); lamps only (misses Tair/RH); add heating/vents/blackout (feedback); hour of day (24 classes, same information for Tair); GMM-discovered regimes (kept as variant (b) of branch 05) |
+| D14 | 2026-10-25 | New hard-fault QC reason `humdef_mismatch`: \|HumDef − `humidity_deficit`(Tair, Rhair)\| > 0.5 g/m³ → Tair and Rhair flagged (+ halo). Implemented in `clean.py` | HumDef is computed by the process computer from its own T/RH; it matches the logged values to rounding (≤ 0.07 g/m³) in all AI compartments. Disagreement = logged values are not what the controller saw. Catches Q11 (2020-01-08) and 2019-12-16; Reference real-fault events 6 → 7, rows 43 → 109; no flags elsewhere | Linear-ramp rule (fits only this one event); leave Q11 unflagged (it would contaminate fitting and miss a real fault in the test set) |
 
 ## Open questions (to be answered by EDA)
 
 - ~~Q1 Exact variable list, units, sampling interval, time span?~~ → `data/DATA_DICTIONARY.md`
 - ~~Q2 Is there a reference compartment run by growers?~~ → yes, `Reference` (Dutch commercial growers)
-- Q3 Which regimes matter: lamps on/off, day/night, both? (step 5)
+- ~~Q3 Which regimes matter: lamps on/off, day/night, both?~~ → both: sun × lamps (D13, EDA 05)
 - ~~Q4 Autocorrelation decay time → gap buffer and resampling step?~~ → anomaly ρ < 0.1 within 2.6–4.1 h; 1-day buffer, keep 5 min (D12, EDA 04)
 - Q5 Per-compartment or pooled "normal" model? (step 8)
 - ~~Q6 Branches merged back into `main` when finished?~~ → yes (D5)
-- Q7 Heating-pipe temperatures: monitored (X) or context (C)? (step 5)
+- ~~Q7 Heating-pipe temperatures: monitored (X) or context (C)?~~ → context: zero-coded, commanded, react to Tair (EDA 05)
 - ~~Q8 AICU CO₂ ≥ 2000 ppm: sensor ceiling or deliberate dosing? Tair > 35 °C episodes: strategy or fault?~~ → ceiling (censored); strategy (EDA 02, `DATA_DICTIONARY.md` §7)
 - ~~Q9 Why do 828 Reference rows have lamps on but zero computed lamp PAR?~~ → LED intensities NaN ⇒ computed PAR 0; artefact in 5 of 6 compartments (EDA 02)
 - Q10 Fit "normal" on the Reference compartment (human-managed) or per compartment? (step 8)
-- Q11 Reference 2020-01-08: Tair ramps smoothly to 34.3 °C in January then drops 11 °C in 5 min, next to an RH glitch — measuring-box fault (e.g. aspiration fan) or real? Not flagged by the rules. (step 5)
-- Q12 One-sample CO₂ spikes (`co2_spike`, mostly AICU at night): dosing plume at the sensor or sampling fault? (step 5, against `co2_dos`)
+- ~~Q11 Reference 2020-01-08: Tair ramps smoothly to 34.3 °C in January then drops 11 °C in 5 min, next to an RH glitch — measuring-box fault (e.g. aspiration fan) or real? Not flagged by the rules.~~ → measurement fault: HumDef and the control actions contradict the logged Tair for ≈ 3.5 h; flagged by `humdef_mismatch` (D14, EDA 05)
+- ~~Q12 One-sample CO₂ spikes (`co2_spike`, mostly AICU at night): dosing plume at the sensor or sampling fault?~~ → dosing plumes: all upward, 98 % during dosing; D9 "suspect" stands (EDA 05)
 - Q13 Start-up phase (16–30 Dec, low RH 62–77 %, young crop): exclude from fitting "normal"? (step 4/8)
 
 ## Log
@@ -109,3 +113,8 @@
   robustness run), `metrics.py` (`block_bootstrap_ci`, `rate_with_ci`: day- and week-block intervals, B = 2000, seed 0) + tests (18 pass).
   Verified on real data: shares 57.8 / 19.9 / 16.9 / 5.4 % and the EDA-04 baseline rates reproduce exactly
   (0.86 / 1.02 / 2.39 / 4.30 / 1.62 / 0.66 %); intervals differ by ≤ 0.2 pp (per-call seed, days counted from the split origin).
+- **EDA step 5 done** (`05_actuator_response.ipynb`): lamps → Tair +1.5–2.1 °C within 30 min, dosing → CO₂ within one step,
+  vents and pipes react to Tair in the same step (feedback), heating acts over hours. Regimes = sun × lamps (D13 proposed):
+  63 / 27 / 21 % of Tair / logit RH / CO₂ variance, within-regime correlations change sign. Pipes = context (Q7) → D6 ready to confirm.
+  Q11 = measurement fault (HumDef and control actions contradict the logged Tair) → new rule `humdef_mismatch` in `clean.py`
+  (D14 proposed; Reference real faults 6 → 7 events, 43 → 109 rows; tests 20 pass). Q12 = dosing plumes. D6, D13 and D14 approved. Lab book: EXP-2026-10-25-001.

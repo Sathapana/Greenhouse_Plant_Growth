@@ -43,9 +43,9 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 | `Tair` | Air temperature | °C | raw | **X** |
 | `Rhair` | Relative humidity | % | raw | **X** |
 | `CO2air` | CO₂ concentration | ppm | raw | **X** |
-| `HumDef` | Humidity deficit | g/m³ | raw (process computer) | **chk** — ≈ f(Tair, Rhair): r = 0.9975, residual sd 0.22 g/m³ |
-| `PipeLow` | Rail-pipe temperature (lower heating circuit) | °C | raw | X or C — decide in step 5 · **0 = circuit off** (27–82 % of rows) |
-| `PipeGrow` | Crop-pipe temperature (growth circuit) | °C | raw | X or C — decide in step 5 · **0 = circuit off** (33–96 % of rows) |
+| `HumDef` | Humidity deficit | g/m³ | raw (process computer) | **chk** — = `clean.humidity_deficit(Tair, Rhair)` to rounding (≤ 0.07 g/m³) in the AI compartments; disagreement → `humdef_mismatch` (EDA 05) |
+| `PipeLow` | Rail-pipe temperature (lower heating circuit) | °C | raw | **C** (EDA 05, Q7: controller output, reacts to Tair) · **0 = circuit off** (27–82 % of rows; next value ≥ 9 °C) |
+| `PipeGrow` | Crop-pipe temperature (growth circuit) | °C | raw | **C** (EDA 05, Q7) · **0 = circuit off** (33–96 % of rows) |
 
 ### 4.2 Actuators / status
 
@@ -111,9 +111,10 @@ variable gets a reason (`qc_reasons`) and a boolean `qc_<var>` (`add_qc_flags`).
 | `missing` | NaN in raw file | — | 59 rows, all compartments (25 Feb 40 · 29 Mar 14 · 30 Mar 4 · last row 1) |
 | `out_of_range` | Rhair ∉ (0, 100] · CO2air ≤ 0 (−499 = error code) · Tair ∉ [0, 50] | **hard fault** | Reference: Tair 1, Rhair 3, CO2air 2 |
 | `glitch` | \|x − centred 7-step median\| > 5 °C (Tair) / 25 % (Rhair) ≈ p99.99 of pooled \|5-min steps\| | **hard fault** | Reference: Tair 10, Rhair 2 |
-| `halo` | ±2 steps around any hard fault, on all of Tair/Rhair/CO2air | hard fault (context) | Reference: 32–41 per variable |
+| `humdef_mismatch` | \|HumDef − `humidity_deficit`(Tair, Rhair)\| > 0.5 g/m³ (≈ 7× the largest rounding residual in the AI compartments) — on Tair and Rhair; added in EDA 05 (D14) | **hard fault** | Reference: Tair 63, Rhair 61 (2019-12-16, 2020-01-08); none elsewhere |
+| `halo` | ±2 steps around any hard fault, on all of Tair/Rhair/CO2air | hard fault (context) | Reference: Tair 35, Rhair 43, CO2air 107 |
 | `ceiling` | CO2air ≥ 2000 ppm (sensor maximum) | censored | AICU 14 |
-| `co2_spike` | one-sample CO2 excursion > 500 ppm from centred median | suspect | AICU 61, Automatoes 6, IUACAAS 4 |
+| `co2_spike` | one-sample CO2 excursion > 500 ppm from centred median | suspect — all upward, during CO₂ dosing: dosing plumes at the sensor (EDA 05, Q12) | AICU 61, Automatoes 6, IUACAAS 4 |
 | `led_nan_artifact` | `Tot_PAR_Lamps` < 1 while lamps on and all LEDs NaN | derived-variable artefact | Ref 828, AICU 772, Automatoes 605, Digilog 788, IUACAAS 450 |
 
 **Not flagged** (step-1 candidates that turned out to be real behaviour):
@@ -121,6 +122,7 @@ variable gets a reason (`qc_reasons`) and a boolean `qc_<var>` (`add_qc_flags`).
 - `Tair > 35 °C` — May strategy under strong sun with a ≈ 35 °C vent set-point; no abnormal steps.
 - Large monotone Tair steps — e.g. Reference drops ≈ 10 °C every evening at 18:05 (scheduled), vent openings.
 
-**Real-fault events (Reference only):** 6 events, 43 rows incl. halo, 2019-12-16 → 2020-01-31 (UTC):
-12-16 14:10 (Rhair), 01-08 10:25 (Rhair), 01-28 19:35 (Tair oscillation), 01-30 19:05 (Tair dropout to −1 °C; heating pipe reacts 32 → 67 °C),
-01-30 23:40 (Tair), 01-31 10:30 (Rhair + CO2air −499).
+**Real-fault events (Reference only):** 7 events, 109 rows incl. halo, 2019-12-16 → 2020-01-31 (UTC; EDA 05, with `humdef_mismatch`):
+12-16 10:55–11:15 (HumDef mismatch), 12-16 12:50–14:40 (HumDef mismatch + Rhair), 01-08 07:40–11:35 (Tair ramp to 34 °C that the
+controller did not act on + Rhair; Q11), 01-28 19:35 (Tair oscillation), 01-30 19:05 (Tair dropout to −1 °C; heating pipe reacts 32 → 67 °C),
+01-30 23:40 (Tair), 01-31 10:30 (Rhair + CO2air −499). Before EDA 05: 6 events, 43 rows.
