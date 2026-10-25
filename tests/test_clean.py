@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from greenhouse_ad.clean import humidity_deficit, qc_reasons, to_utc
+from greenhouse_ad.clean import controller_time, humidity_deficit, qc_reasons, to_utc
 
 
 def _frame(n=40, start="2020-01-10 00:00", **overrides):
@@ -81,3 +81,11 @@ def test_humdef_mismatch_flags_tair_and_rhair_not_co2_source():
     assert r["Tair"].iloc[20] == "humdef_mismatch" and r["Rhair"].iloc[20] == "humdef_mismatch"
     assert r["CO2air"].iloc[20] == "halo"                                          # same measuring box
     assert r["Tair"].iloc[[17, 23]].isna().all()
+
+
+def test_controller_time_inverts_to_utc():
+    idx = pd.date_range("2020-03-29 20:00", "2020-03-30 12:00", freq="5min")
+    df = pd.DataFrame({"x": np.arange(len(idx), dtype=float)}, index=idx)
+    out = to_utc(df).dropna()
+    back = controller_time(out.index)
+    assert (pd.Series(idx[out["x"].astype(int)]) == pd.Series(back)).all()

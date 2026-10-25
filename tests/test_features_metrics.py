@@ -1,7 +1,8 @@
 import numpy as np
 import pandas as pd
 
-from greenhouse_ad.features import X_COLS, fit_mask, logit_rh, monitored
+from greenhouse_ad.features import (ACTUATOR_COLS, LIGHT_COLS, SETPOINT_COLS, WEATHER_COLS, X_COLS, context,
+                                    fit_mask, logit_rh, monitored, regime)
 from greenhouse_ad.metrics import block_bootstrap_ci, rate_with_ci
 from greenhouse_ad.splits import ORIGIN
 
@@ -46,3 +47,26 @@ def test_rate_with_ci_contains_rate():
     r = rate_with_ci(hits)
     assert r["n"] == len(idx)
     assert r["day_lo"] <= r["rate"] <= r["day_hi"] and r["week_lo"] <= r["rate"] <= r["week_hi"]
+
+
+def test_regime_mapping_and_missing():
+    sun = pd.Series([False, False, True, True, pd.NA, True], dtype="boolean")
+    lamps = pd.Series([False, True, False, True, True, pd.NA], dtype="boolean")
+    r = regime(sun, lamps)
+    assert r.iloc[:4].tolist() == ["night", "night+lamps", "day", "day+lamps"]
+    assert r.iloc[4:].isna().all()
+
+
+def test_context_columns_and_alignment():
+    idx = pd.date_range(ORIGIN, periods=4, freq="5min")
+    cols = ACTUATOR_COLS + LIGHT_COLS + SETPOINT_COLS
+    df = pd.DataFrame(1.0, index=idx, columns=list(cols))
+    df["AssimLight"] = [0.0, 100.0, np.nan, 0.0]
+    wx = pd.DataFrame(5.0, index=idx[::-1], columns=list(WEATHER_COLS))              # reversed order on purpose
+    wx.loc[idx[3], "Iglob"] = 200.0
+    c = context(df, wx)
+    assert c.index.equals(idx)
+    assert c["regime"].astype("string").tolist()[:2] == ["night", "night+lamps"]
+    assert pd.isna(c["regime"].iloc[2]) and c["regime"].iloc[3] == "day"
+    assert c["clock_hour"].iloc[0] == 0.0                                              # 23:00 UTC = midnight CET
+    assert set(cols + WEATHER_COLS) <= set(c.columns)

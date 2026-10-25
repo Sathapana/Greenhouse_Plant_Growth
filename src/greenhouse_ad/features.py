@@ -1,20 +1,37 @@
-"""Monitored feature matrix X (``METHODOLOGY.md`` §2.1).
+"""Monitored feature matrix X and context C (``METHODOLOGY.md`` §2.1).
 
 X = {Tair, logit(Rhair/100), CO2air} (decisions D6, D11). Relative humidity is bounded at 100 %
 and strongly left-skewed; the logit makes it near-symmetric (EDA 03).
 
 Fitting uses only rows that are unflagged and non-missing in *all* monitored variables
 (``fit_mask``); the other rows stay in the evaluation sets (D7, D9).
+
+C (``context``) = regime (D13: sun × lamps), controller clock, actuators (incl. heating-pipe temperatures,
+D6), computed light, climate set-points and outdoor weather. ``HumDef`` is a cross-check (QC), not context.
+``clock_hour`` is the climate computer's clock: Reference's lamp schedule (on 00:05, off 18:05) is fixed on it across
+the CET → CEST switch, whereas several AI teams keep fixed UTC times (AICU, TheAutomators, Digilog) — use the UTC
+index for those.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-from greenhouse_ad.clean import X_VARS
+from greenhouse_ad.clean import X_VARS, controller_time
 
 X_COLS: tuple[str, ...] = ("Tair", "logit_rh", "CO2air")
 LOGIT_EPS = 1e-4   # clip RH/100 to [eps, 1 − eps]: RH = 100 % (saturated, valid) stays finite
+
+SUN_IGLOB = 10.0   # W/m²; "sun" = outdoor global radiation above this (EDA 03, D13)
+REGIMES: tuple[str, ...] = ("night", "night+lamps", "day", "day+lamps")
+ACTUATOR_COLS: tuple[str, ...] = ("AssimLight", "VentLee", "Ventwind", "EnScr", "BlackScr", "co2_dos",
+                                  "PipeLow", "PipeGrow")       # pipes: 0 = circuit off
+# Tot_PAR includes the lamp PAR, so the led_nan_artifact flag (qc_Tot_PAR_Lamps) applies to both (EDA 05 follow-up)
+LIGHT_COLS: tuple[str, ...] = ("Tot_PAR", "Tot_PAR_Lamps", "qc_Tot_PAR_Lamps")
+SETPOINT_COLS: tuple[str, ...] = ("t_heat_vip", "t_ventlee_vip", "t_ventwind_vip", "t_rail_min_vip", "t_grow_min_vip",
+                                  "co2_vip", "dx_vip", "assim_vip", "scr_enrg_vip", "scr_blck_vip", "window_pos_lee_vip")
+WEATHER_COLS: tuple[str, ...] = ("Tout", "Rhout", "AbsHumOut", "Iglob", "PARout", "Pyrgeo", "RadSum", "Windsp",
+                                 "Winddir", "Rain")
 
 
 def logit_rh(rh):
@@ -34,3 +51,25 @@ def fit_mask(df: pd.DataFrame) -> pd.Series:
     """True where every monitored variable is present and unflagged (rows a detector may be fitted on)."""
     flagged = df[[f"qc_{v}" for v in X_VARS]].any(axis=1)
     return (~flagged & df[list(X_VARS)].notna().all(axis=1)).rename("fit_ok")
+
+
+def _above(x: pd.Series, threshold: float) -> pd.Series:
+    """``x > threshold`` as nullable boolean; missing ``x`` stays missing."""
+    return (x > threshold).astype("boolean").mask(x.isna())
+
+
+def regime(sun: pd.Series, lamps: pd.Series) -> pd.Series:
+    """D13 regime label (categorical ``REGIMES``); missing where sun or lamps is missing."""
+    code = sun.astype("Int8") * 2 + lamps.astype("Int8")             # night 0, night+lamps 1, day 2, day+lamps 3
+    labels = pd.Categorical.from_codes(code.fillna(-1).astype(int), categories=list(REGIMES))
+    return pd.Series(labels, index=sun.index, name="regime")
+
+
+def context(df: pd.DataFrame, wx: pd.DataFrame) -> pd.DataFrame:
+    """Context C for one compartment: ``df`` from ``clean.clean_climate``, ``wx`` from ``clean.clean_weather``."""
+    wx = wx.reindex(df.index)
+    sun, lamps = _above(wx["Iglob"], SUN_IGLOB).rename("sun"), _above(df["AssimLight"], 0).rename("lamps")
+    clock = controller_time(df.index)
+    clock_hour = pd.Series(clock.hour + clock.minute / 60, index=df.index, name="clock_hour")
+    return pd.concat([sun, lamps, regime(sun, lamps), clock_hour, df[list(ACTUATOR_COLS + LIGHT_COLS + SETPOINT_COLS)],
+                      wx[list(WEATHER_COLS)]], axis=1)

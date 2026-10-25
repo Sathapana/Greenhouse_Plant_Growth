@@ -61,14 +61,14 @@ Each compartment: 96 m² total, 62.5 m² growing area; crop: cherry tomato. The 
 
 | Column | Description | Unit | Type | Role |
 |--------|-------------|------|------|------|
-| `Tot_PAR` | Total inside PAR (sun + HPS + LED) | µmol/(m²·s) | **processed** — from outdoor PAR × cover (0.5) × screens (0.75 / 0.02) + lamps | **C** |
+| `Tot_PAR` | Total inside PAR (sun + HPS + LED) | µmol/(m²·s) | **processed** — from outdoor PAR × cover (0.5) × screens (0.75 / 0.02) + lamps | **C** · lamp part is also 0 on `led_nan_artifact` rows (night: 0 instead of ≈ 197) → use `qc_Tot_PAR_Lamps` for both |
 | `Tot_PAR_Lamps` | PAR from HPS + LED | µmol/(m²·s) | **processed** — HPS 100, LED channels at max | **C** · = 0 with lamps on ⇔ all LED intensities NaN (computation artefact, 5 of 6 compartments) → `led_nan_artifact` |
 
 ### 4.4 Set-points
 
 - `*_sp` = requested set-points — **sparse** (event-logged; e.g. AICU 58–98 % NaN) → `—`.
-- `*_vip` = realised set-points — complete → **C**: `co2_vip`, `dx_vip`, `t_heat_vip`, `t_ventlee_vip`, `t_ventwind_vip`, `t_rail_min_vip`, `t_grow_min_vip`, `assim_vip`, `scr_enrg_vip`, `scr_blck_vip`, `window_pos_lee_vip`, `water_sup_intervals_vip_min`.
-- `int_{blue,red,farred,white}_vip` (LED intensity, 0–1000): NaN when HPS lamps are off (LEDs only usable with HPS on) → filled with 0 when `AssimLight = 0` by `clean.clean_climate`.
+- `*_vip` = realised set-points — complete → **C** (`features.SETPOINT_COLS`; `water_sup_intervals_vip_min` is irrigation → `—`): `co2_vip`, `dx_vip`, `t_heat_vip`, `t_ventlee_vip`, `t_ventwind_vip`, `t_rail_min_vip`, `t_grow_min_vip`, `assim_vip`, `scr_enrg_vip`, `scr_blck_vip`, `window_pos_lee_vip`, `water_sup_intervals_vip_min`.
+- `int_{blue,red,farred,white}_vip` (LED intensity, 0–1000): NaN when HPS lamps are off (LEDs only usable with HPS on) → filled with 0 when `AssimLight = 0` by `clean.clean_climate`. Not in `features.context` (summarised by `Tot_PAR_Lamps`).
 
 ### 4.5 Irrigation / drain
 

@@ -69,6 +69,16 @@ def to_utc(df: pd.DataFrame, freq: str = "5min") -> pd.DataFrame:
     return out.reindex(grid)
 
 
+def controller_time(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    """Inverse of ``to_utc``: naive labels on the climate computer's clock (CET, CEST from the 2020-03-30 outage).
+
+    Control schedules (e.g. Reference's 18:05 temperature drop) follow this clock, not UTC or legal time.
+    """
+    switch = (DST_GAP[1] - pd.Timedelta(hours=2)).tz_localize("UTC")      # first CEST row, 05:45 UTC
+    offset = np.where(index < switch, 1, 2) * pd.Timedelta(hours=1)
+    return (index + offset).tz_localize(None)
+
+
 def _deviation(x: pd.Series) -> pd.Series:
     med = x.rolling(GLITCH_WINDOW, center=True, min_periods=GLITCH_WINDOW // 2 + 1).median()
     return (x - med).abs()

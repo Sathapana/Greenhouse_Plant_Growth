@@ -8,7 +8,7 @@
 |----------------|--------|----------|----------------|
 | Framing (`PROJECT.md`) | ✅ v0.2 | — | Revised after EDA step 1 |
 | Phase 0 — EDA (`main`) | 🔄 in progress (5/8) | — | Step 1: `data/DATA_DICTIONARY.md` · Step 2: `src/greenhouse_ad/clean.py` · Step 3: blocked split (D10), logit RH (D11) · Step 4: buffer, 5-min step (D12) · Step 5: regimes (D13), `humdef_mismatch` (D14), pipes = C |
-| Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
+| Shared pipeline + `protocol-v1` (`main`) | 🔄 in progress | — | `features.py` (X, `logit_rh`, fit mask, `context`), `splits.py` (blocked + chronological), `metrics.py` (block-bootstrap CIs) · pending: detector protocol, injection, detection metrics |
 | `method/01-univariate-baseline` | ⬜ not created | — | — |
 | `method/02-mahalanobis` | ⬜ not created | — | — |
 | `method/03-robust-mcd` | ⬜ not created | — | — |
@@ -34,7 +34,7 @@
 1. ~~Implement the blocked split, `logit_rh` and block-bootstrap intervals in the shared pipeline~~ → done 2026-10-25 (see Log).
 2. ~~EDA step 5 — actuator response~~ → done 2026-10-25 (EXP-2026-10-25-001).
 3. ~~User decisions on D6, D13, D14~~ → all approved 2026-10-25; `METHODOLOGY.md` §2.1/§4.5 updated.
-4. Add a `context` builder to the shared pipeline (sun, lamps, regime per D13, pipes, set-points, weather).
+4. ~~Add a `context` builder to the shared pipeline~~ → done 2026-10-25 (`features.context`, see Log).
 5. EDA step 6 — multivariate structure per regime (condition number, Mardia, Q–Q of D² vs χ²₃).
 6. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
 
@@ -118,3 +118,9 @@
   63 / 27 / 21 % of Tair / logit RH / CO₂ variance, within-regime correlations change sign. Pipes = context (Q7) → D6 ready to confirm.
   Q11 = measurement fault (HumDef and control actions contradict the logged Tair) → new rule `humdef_mismatch` in `clean.py`
   (D14 proposed; Reference real faults 6 → 7 events, 43 → 109 rows; tests 20 pass). Q12 = dosing plumes. D6, D13 and D14 approved. Lab book: EXP-2026-10-25-001.
+- **Context builder** (`features.context`, D6/D13): `sun` (Iglob > 10 W/m²), `lamps`, `regime` (sun × lamps, categorical; missing
+  only on the 59 outage rows), `clock_hour` (new `clean.controller_time`, inverse of `to_utc`), 8 actuators, `Tot_PAR`/`Tot_PAR_Lamps`
+  + `qc_Tot_PAR_Lamps`, 11 climate set-points, 10 weather columns (36 columns). Tests 23 pass. Checks on real data: regime η² for Tair
+  reproduces EDA 05 (median 63.0 %); Reference lamps switch at 00:05 / 18:05 *clock* time on both sides of the DST switch (UTC moves
+  by 1 h) — but AICU, TheAutomators and Digilog keep fixed **UTC** times, so the UTC index stays the right clock for them.
+  Found: the LED-NaN artefact also zeroes the lamp part of `Tot_PAR` (`DATA_DICTIONARY.md` §4.3).
