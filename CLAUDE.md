@@ -62,7 +62,7 @@ No linter or formatter is configured.
   - Shared-code changes go to `main` first, then get merged into open branches; protocol changes bump the tag.
 - **Flag, don't delete**: cleaning adds per-variable `qc_flag` columns; detectors fit on unflagged rows, but flagged
   rows stay in evaluation sets (they are the real-fault test set).
-- Splits are strictly chronological per compartment with a gap buffer; anomaly injection only into test data with
+- Splits are blocked per compartment (7-day blocks, train·train·train·val·test) with a 1-day gap buffer (D10, D12); anomaly injection only into test data with
   fixed seeds; all randomness seeded.
 - EDA notebooks live in `notebooks/00_eda/NN_<topic>.ipynb`; each EDA step ends with a conclusion in `PROGRESS.md`
   and an entry in `LABBOOK.md`.

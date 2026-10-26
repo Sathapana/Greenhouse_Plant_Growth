@@ -39,15 +39,15 @@ LOF_FIT_ROWS = 10_000
 
 
 class _Benchmark:
-    def __init__(self, tail: str = "validation", context: bool = True):
+    def __init__(self, tail: str = "validation", context: bool = True, setpoints: bool | tuple[str, ...] = True):
         if tail not in ("validation", "training"):
             raise ValueError(f"unknown tail {tail!r}")
-        self.tail, self.use_context = tail, context
+        self.tail, self.use_context, self.setpoints = tail, context, setpoints
 
     def _features(self, X: pd.DataFrame, context: pd.DataFrame | None) -> pd.DataFrame:
         F = X[self.columns]
         if self.use_context:
-            F = pd.concat([F, exog(context.reindex(X.index))], axis=1)
+            F = pd.concat([F, exog(context.reindex(X.index), self.setpoints)], axis=1)
         return F
 
     def _z(self, X: pd.DataFrame, context: pd.DataFrame | None) -> np.ndarray:

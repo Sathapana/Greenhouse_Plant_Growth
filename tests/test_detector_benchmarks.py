@@ -66,3 +66,10 @@ def test_nan_rows():
     det = IsolationForest().fit(X, C)
     row = pd.DataFrame({c: [np.nan] for c in COLS}, index=X.index[:1])
     assert det.score(row, C).isna().all() and det.explain(row, C).isna().all(axis=None)
+
+
+def test_benchmark_setpoint_selection():
+    from greenhouse_ad.detectors.benchmarks import Autoencoder
+    from greenhouse_ad.features import SETPOINT_COLS
+    keep = tuple(SETPOINT_COLS[:3])
+    assert Autoencoder(setpoints=keep).setpoints == keep and Autoencoder().setpoints is True

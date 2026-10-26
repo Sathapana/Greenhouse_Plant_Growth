@@ -92,6 +92,12 @@ detector setting, made on training rows only.
   (`features.fit_mask`; before 2019-12-30 23:00 UTC excluded); those rows stay in the data.
 - Cross-compartment experiment (robustness, not the main protocol): fit on compartment A, evaluate on compartment B
   (`evaluate(..., fitted=det)`; run 2026-10-26: global models transfer at 1.6–2.5 %, context models at 11–37 % off-diagonal, D26).
+- **Walk-forward experiment (robustness, deployment estimate; D28):** every detector refitted weekly on the fit-mask rows of
+  the trailing 4 weeks (2 / 8 weeks / expanding also reported) and scored on the following week only, from block 4 on
+  (`greenhouse_ad.walkforward`); the protocol's test weeks, injected copies and seeds are unchanged, so results pair with the
+  blocked split. Set-points quasi-constant within a window are dropped from that week's model.
+  Out-of-sample thresholds (D31): each week's alarm level = the 99th percentile of the detector's raw statistic over the clean
+  rows of the previous 4 weeks, each scored by its own past-only model (`walkforward.OutOfSampleThreshold`).
 
 ### 2.3 Anomaly injection taxonomy
 

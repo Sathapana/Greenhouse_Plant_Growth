@@ -1,7 +1,7 @@
 # Multivariate Anomaly Detection for Greenhouse Micro-Climates
 
-> **Status:** v0.4 (2026-10-26, after the post-review checks — set-point leakage, robustness runs, selection stability; H5/H6
-> added, §11 revised) · v0.3 2026-10-25 (after the final comparison) · v0.2 2026-10-24 (revised after EDA step 1)
+> **Status:** v0.5 (2026-10-26, after the deployment checks — walk-forward refit and out-of-sample thresholds; H7/H8 added,
+> §11.2 headline D32) · v0.4 2026-10-26 (post-review checks — set-point leakage, robustness runs, selection stability; H5/H6) · v0.3 2026-10-25 (after the final comparison) · v0.2 2026-10-24 (revised after EDA step 1)
 > Companion documents: [`METHODOLOGY.md`](METHODOLOGY.md) (how) · [`PROGRESS.md`](PROGRESS.md) (where we are)
 
 ---
@@ -38,6 +38,7 @@ Given multivariate climate and actuator time series from greenhouse compartments
 
 H1–H4 stated in v0.1/v0.2 and kept unchanged; verdicts added in v0.3 — evidence in §11 and `reports/final-comparison/RESULTS.md`.
 H5–H6 added in v0.4 for the robustness runs promised in `METHODOLOGY.md` §2.2, declared before running (EXP-2026-10-26-004).
+H7–H8 added in v0.5 for the deployment checks (walk-forward refit, out-of-sample thresholds), declared before running (D28, D31).
 
 | ID | Hypothesis | Test | Verdict |
 |----|------------|------|----------------|
@@ -47,6 +48,8 @@ H5–H6 added in v0.4 for the robustness runs promised in `METHODOLOGY.md` §2.2
 | **H4** *(exploratory)* | Periods flagged as anomalous overlap with physics-based disease-risk windows (sustained low vapour-pressure deficit, air close to dew point). | Overlap statistics between alarms and risk windows. No disease labels exist — this is association, not validation. | **Not supported** |
 | **H5** *(v0.4)* | Context-conditioned models degrade less than global ones when trained on the past and tested on the following weeks, because set-points and weather absorb the seasonal change. | Chronological split; paired difference of test false-alarm rates, global − context. | **Refuted for the state models** (only the VARX innovation degrades less) |
 | **H6** *(v0.4, open)* | Context-conditioned models transfer better between compartments than global ones. | Fit on A, evaluate on B (6 × 6); calibration distance and detection excess off the diagonal. | **Partly supported** — not for the recommended detector |
+| **H7** *(v0.5)* | With weekly refit on the trailing 4 weeks (past data only), the recommended detector stays calibrated and broad. | Walk-forward on the protocol test weeks, paired with the blocked results (D28). | **Refuted** — detection kept, calibration lost (training-tail threshold) |
+| **H8** *(v0.5)* | Thresholds taken from past out-of-sample statistics restore calibration of the weekly-refit detector without losing its breadth. | Out-of-sample thresholds, 4 previous weeks; test weeks 9/14/19 (D31). | **Supported as declared** — with two caveats (§11.2) |
 
 ## 4. Data
 
@@ -106,7 +109,7 @@ white-box methods first, black-box methods only as benchmarks; calibration and a
 
 ## 6. Evaluation strategy (summary)
 
-Because there are no labels, evaluation rests on four pillars (details in `METHODOLOGY.md` §2):
+Because there are no labels, evaluation rests on five pillars (details in `METHODOLOGY.md` §2):
 
 1. **Calibration under the null** — on clean held-out data, does the alarm rate match the nominal rate?
 2. **Synthetic anomaly injection** into held-out data, with a fixed taxonomy (spike, correlation break,
@@ -141,6 +144,8 @@ All eight branches are evaluated and merged into `main` (PRs #1–#8); one-line 
 - One results report per method branch (`reports/<method>/RESULTS.md`).
 - Final comparison: calibration, recall per anomaly type, false alarms/day, detection delay, attribution accuracy —
   delivered in `reports/final-comparison/RESULTS.md` (`notebooks/09_final-comparison/`).
+- Robustness and deployment checks: chronological split, cross-compartment transfer, walk-forward refit, out-of-sample
+  thresholds — `reports/robustness/RESULTS.md` (`notebooks/10_robustness/`).
 
 ## 9. Risks
 
@@ -149,7 +154,7 @@ All eight branches are evaluated and merged into `main` (PRs #1–#8); one-line 
 | Actual variables differ from expectations | EDA step 1 is a hard gate; this document is revised afterwards. |
 | Injected anomalies are too easy / unrealistic | Correlation-break injection preserves marginals by construction; magnitudes calibrated on observed variability. |
 | Results specific to one compartment's control strategy | Cross-compartment experiment — run 2026-10-26: context models are strategy-specific (D26). |
-| Temporal leakage between train and test | Blocked 7-day split with a 1-day gap buffer (D10, D12); a chronological split as a robustness run. |
+| Temporal leakage between train and test | Blocked 7-day split with a 1-day gap buffer (D10, D12); chronological split, walk-forward refit and out-of-sample thresholds as robustness runs — the blocked split proved optimistic for deployment (H7, H8). |
 
 ## 10. Glossary
 
@@ -176,7 +181,7 @@ All eight branches are evaluated and merged into `main` (PRs #1–#8); one-line 
 | **ARL₀** | In-control average run length — mean time between false-alarm episodes |
 | **Interior excess** | Share of injected events with an alarm away from their edges, minus the same share on clean data (D22) |
 
-## 11. Outcome (v0.3 2026-10-25, revised v0.4 2026-10-26)
+## 11. Outcome (v0.3 2026-10-25, revised v0.4 and v0.5 2026-10-26)
 
 Final comparison of 15 detectors under `protocol-v1` (`reports/final-comparison/RESULTS.md`, EXP-2026-10-25-016), followed by the
 post-review checks of 2026-10-26: set-point leakage (EXP-2026-10-26-003, D25), robustness runs (EXP-2026-10-26-004,
@@ -192,25 +197,36 @@ post-review checks of 2026-10-26: set-point leakage (EXP-2026-10-26-003, D25), r
 | **H4** | **Not supported** (exploratory). Alarms are not more frequent in disease-risk windows; humid nights are normal operation, and context models do not flag them. | Alarm-rate ratio inside / outside D16 windows ≤ 1.30 for all detectors, no interval above 1 (4-h windows); same with the secondary VPD < 0.2 kPa windows (D24): ≤ 1.31. |
 | **H5** | **Refuted for the state models.** Trained on 30 Dec – 23 Mar and tested on 26 Apr – 29 May, every detector is miscalibrated; the context models alarm *more* than the global ones. Only the one-step VARX innovation degrades less (2 of 8 pairs). | Test false-alarm rate at α = 1 %: univariate 23.6 %, Mahalanobis 33.9 %, context regression 36.0 %, static residual 30.5 %, MEWMA λ = 0.2 40.6 %, VARX 7.3 %; 6.8–35.9 % without the wind-down block. |
 | **H6** | **Partly supported, not for the recommended detector.** Fitted on another compartment, the global models and the VARX innovation stay near 1–2.5 %; the static residual and MEWMA alarm at 32–37 % (median); the context regression keeps the most detection. | Median off-diagonal false-alarm rate: univariate 1.6 %, Mahalanobis 2.5 %, VARX 1.5 %, context regression 10.9 %, static residual 32 %, MEWMA 37 %; detection excess context regression 0.23 vs 0.18–0.21. |
+| **H7** | **Refuted.** Refitted weekly on the last 4 weeks, E-0.2-exo keeps its detection breadth (top group 5/6) but alarms 7.5 % at α = 1 %: its threshold is read from the residual tail of the same rows it was fitted on, and residuals one week ahead are wider (the training-tail threshold saturates out of sample in 4/6 compartments). | Test weeks: E-0.2-exo 7.49 % (4.54–10.77), univariate bands 1.91 %, VARX 1.49 %; chronological 40.6 %, blocked 1.08 % (EXP-2026-10-26-006). |
+| **H8** | **Supported as declared.** With thresholds from the previous 4 weeks' out-of-sample statistics, E-0.2-exo is near nominal on the test weeks and keeps its breadth. Caveats outside the declared rule: 2.7 % over all scored weeks, and 0/4 real faults — one bad week inflates the 4-week quantile for the following weeks. | Test weeks 9/14/19: E-0.2-exo 1.73 % (0.62–3.08), top group 5/6; all weeks 2.69 % (1.73–3.98), 0.46 notifications/day; real faults E-0.2-exo 0/4, context regression 4/4 (EXP-2026-10-26-007). |
 
-### 11.2 Recommended detector (D23, D25, D26)
+### 11.2 Recommended detector (D23, D25, D26, D32)
 
-**MEWMA (λ = 0.2) on the static context residual, with exogenous set-points only (E-0.2-exo)** — X minus a linear prediction
+**Headline (D32).** In deployment — refitted every week on the last four weeks and alarmed against a threshold taken from the
+previous four weeks' *out-of-sample* statistics — **E-0.2-exo** is near the nominal false-alarm rate on the test weeks (1.7 % at
+α = 1 %) and keeps its detection breadth (top group in 5 of 6 anomaly categories). Two caveats are part of the headline: over the
+whole season it still alarms 2.7 % (about three notifications a week, concentrated in the weeks of strategy changes), and its
+threshold is fragile after a single bad week — in the Reference compartment such a week raised the next threshold a hundred-fold
+and hid the four real faults that followed. The **context regression (Rc)** is the robust alternative: 0.6 % on the test weeks (2.1 % over
+the season), top group in 4 of 6 categories, and it still catches the 4 scoreable real faults.
+
+**The detector.** MEWMA (λ = 0.2) on the static context residual, with exogenous set-points only — X minus a linear prediction
 from regime, UTC-hour harmonics, instantaneous weather and the climate set-points that are schedules in that compartment (two
-feedback set-points dropped: Automatoes' minimum window position, Digilog's CO₂ set-point, D25); chart covariance and threshold
-from the training rows. Top group in five of six anomaly categories (all but isolated spikes), calibrated (1.08 %, 0.48–1.79 at
-α = 1 %), all 7 real faults, about two notifications a week, alarms explained per variable (RBC).
+feedback set-points dropped: Automatoes' minimum window position, Digilog's CO₂ set-point, D25); alarms explained per variable
+(RBC, top-1 attribution 0.90). Under the main protocol (blocked split, one fit per compartment): 1.08 % (0.48–1.79), all 7 real
+faults, about two notifications a week.
 
 - **How it was chosen.** The declared primary of method 07 was λ = 0.05; λ = 0.2 was selected after seeing the test results of
   15 candidates, because validation could not serve for selection (wind-down, D15). Its reported numbers are therefore
   optimistic. The choice itself is stable: the selection rule, re-applied to 2000 resamples of test weeks, events and real faults,
   picks it in 98 % (EXP-2026-10-26-005).
-- **Scope (D26).** The ranking holds for detectors fitted per compartment on data representative of the period they monitor
-  (the blocked split measures interpolation within the season). Trained on earlier weeks or another compartment, this detector is
-  the least robust of the shortlist; in deployment it must be refitted as season and strategy move. The one-step VARX innovation
-  is the drift- and transfer-robust change detector, but it is blind to stuck sensors and drifts.
+- **From evaluation to deployment (D26, D28–D32).** The blocked split fits on weeks surrounding the test weeks (interpolation).
+  Never refitted, the detector fails (40.6 % when trained on December–March and tested on May; 37 % on another compartment).
+  Refitted weekly with its own training-tail threshold, it keeps its detection but alarms 7.5 % (H7 refuted). Thresholds from
+  past out-of-sample statistics close most of that gap (H8). The one-step VARX innovation is the drift- and transfer-robust
+  change detector in every setting, but it is blind to stuck sensors and drifts.
 - **Alternative** when isolated spikes matter more than stuck sensors and drifts: the Bonferroni combination with the static
-  residual (K-SE; evaluated with all set-points; the exogenous-only version is not yet evaluated).
+  residual (K-SE; evaluated with all set-points under the main protocol only).
 
 ### 11.3 What the project learned
 
@@ -227,6 +243,9 @@ from the training rows. Top group in five of six anomaly categories (all but iso
 6. **Interpolation is not extrapolation.** The models that win within the season are the most specific to it: narrow residuals
    leave their range fastest when the season or the grower's strategy changes (H5, H6). Detectors are to be refitted, and an
    evaluation should report both regimes.
+7. **A threshold is part of the model.** Refitting fixes the model, not its calibration: a threshold read from the training tail
+   is optimistic one week ahead, and only a threshold estimated on out-of-sample statistics is calibrated in deployment (H7, H8).
+   That estimator must itself be robust — a quantile of recent weeks is raised by the very anomalies it should catch.
 
 ### 11.4 Limits and open points
 
@@ -237,16 +256,20 @@ from the training rows. Top group in five of six anomaly categories (all but iso
   (§11.5).
 - The feedback test of the set-points is weak against a purely contemporaneous feedback, and the real-fault check covers one
   compartment (D25).
-- Robustness: no refitting variant was run; the chronological test period is also the period of the largest strategy changes.
+- Robustness: the chronological test period is also the period of the largest strategy changes. The walk-forward and
+  out-of-sample runs drop the first test week and three real faults (no past model yet); their H8 numbers rest on 3 test weeks.
+- Deployment: with out-of-sample thresholds the recommended detector still alarms 2.7 % over the season and misses the 4
+  scoreable real faults after one week of extreme statistics (D32); the threshold estimator is not robust.
 
 ### 11.5 Perspectives
 
-- **Confirmatory test on unseen data** (D27 — kept as a perspective): before downloading, freeze detector (E-0.2-exo), λ, α, context
-  columns, fitting and cleaning rules and the allowed adaptations (column mapping, time-zone handling) in a tag `confirm-v1`, with
+- **Confirmatory test on unseen data** (D27 — kept as a perspective): before downloading, freeze detector (E-0.2-exo with weekly refit and out-of-sample
+  thresholds), λ, α, context columns, fitting and cleaning rules and the allowed adaptations (column mapping, time-zone handling) in a tag `confirm-v1`, with
   written *relative* predictions (calibration interval around 1 %; E-0.2-exo above the global Mahalanobis model on in-band
   correlation breaks); evaluate once. Candidate: Autonomous Greenhouse Challenge 1st edition (2018, cucumber, same Bleiswijk
   facility, six compartments incl. a growers' reference, CC0; column names to verify); alternatives: 4th edition (2024, dwarf
   tomato; licence not stated) and 3rd edition (2021–22, lettuce). A miss may reflect domain shift (crop, season), not overfitting.
-- **Refitting schedule** — a weekly (or rolling-window) refit under the chronological split, to measure how much of the drift
-  refitting removes (a method choice; optional in the robustness plan, not run).
+- **Robust out-of-sample threshold** — e.g. the median of the weekly 99th percentiles, or excluding weeks whose statistics exceed
+  a multiple of the previous threshold — to stop one bad week from raising the next threshold (D32; not run: it would be a third
+  change chosen after seeing results, so it belongs with the confirmatory test).
 - **Literature** — Baptista et al.'s RH-duration classes (library access) to replace the proxy duration of the risk windows.

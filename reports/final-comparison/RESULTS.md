@@ -120,6 +120,12 @@ interpolation within one season and one compartment. Trained on Dec–Mar and te
 compartment on data representative of the period it monitors — in deployment, refitted as season and strategy move. The one-step
 VARX innovation (V-exo) is the drift- and transfer-robust change detector (7.3 %, 1.5 %) but is blind to stuck sensors and drifts.
 
+**Deployment — D28–D32 (2026-10-26, `reports/robustness/RESULTS.md` §c–d).** Refitted every week on the last four weeks, E-0.2-exo
+keeps its detection breadth but its training-tail threshold is optimistic one week ahead (7.5 % at α = 1 %, H7 refuted). With
+thresholds from the previous four weeks' out-of-sample statistics it is near nominal on the test weeks (1.7 %, top group 5/6; H8
+supported), with two caveats: 2.7 % over the season, and a threshold fragile after one bad week (0/4 real faults). The context
+regression (Rc) is the robust alternative (0.6 % on the test weeks, 4/4 real faults). Headline: D32.
+
 ## Limits
 
 - Six compartments of one season and one crop; anomalies are synthetic (D19) apart from 7 real Reference faults.

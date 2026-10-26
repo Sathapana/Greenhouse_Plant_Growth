@@ -38,6 +38,8 @@
 | [EXP-2026-10-26-003](#exp-2026-10-26-003) | 2026-10-26 | Set-point leakage check (review issue 1): response test + ablation of S / E-0.2 | completed | 9 of 11 `*_vip` exogenous everywhere; feedback only Automatoes `window_pos_lee_vip`, Digilog `co2_vip`; E-0.2-exo top group in 5/6, 1.08 %, 7/7; leakage ≈ +0.02 on I2; D25 approved |
 | [EXP-2026-10-26-004](#exp-2026-10-26-004) | 2026-10-26 | Robustness runs: chronological split and cross-compartment transfer (7 detectors) | completed | Chronological: all miscalibrated (E-0.2-exo 40.6 %, V-exo 7.3 % at α = 1 %); H5 refuted for the state models (2/8 pairs, V-exo only); transfer: context models 11–37 % off-diagonal vs G/M 1.6–2.5 %; H6 partly (V-exo, Rc); D26 approved |
 | [EXP-2026-10-26-005](#exp-2026-10-26-005) | 2026-10-26 | Selection stability of the recommended detector (bootstrap of rule R) | completed | Rule R reproduces D23; selects E-0.2 in 98.2 % (15 candidates) and E-0.2-exo in 98.0 % of 2000 paired replicates; H-19b supported; 19c kept as a perspective (D27) |
+| [EXP-2026-10-26-006](#exp-2026-10-26-006) | 2026-10-26 | Walk-forward evaluation — weekly refit, deployment estimate (H7) | completed | H7 refuted: E-0.2-exo 7.5 % at 1 % (detection kept, 5 top groups); only G calibrated; D29 pending |
+| [EXP-2026-10-26-007](#exp-2026-10-26-007) | 2026-10-26 | Out-of-sample thresholds for the weekly-refit detectors (H8) | completed | H8 supported: E-0.2-exo 1.73 % on test weeks, 5/6 top groups; caveats: 2.7 % over all weeks, 0/4 real faults (fragile threshold); D32 pending |
 
 ---
 
@@ -2733,3 +2735,208 @@ replicates. **Unstable** if < 50 %; in between, moderately stable. Prediction: s
 - `notebooks/09_final-comparison/02_selection_stability.ipynb`; caches `data/processed/final_comparison.pkl`,
   `data/processed/setpoint_leakage.pkl`
 - Related: EXP-2026-10-25-016 (final comparison, D23), EXP-2026-10-26-003 (D25).
+
+
+<a id="exp-2026-10-26-006"></a>
+## EXP-2026-10-26-006 — Walk-forward evaluation: weekly refit on past data only (deployment estimate, H7)
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-006
+status: completed
+tags: [robustness, deployment, walk-forward, refit, H7]
+related: [EXP-2026-10-26-004, EXP-2026-10-25-016, EXP-2026-10-26-003, EXP-2026-10-26-005]
+protocol: protocol-v1 (unchanged — a robustness run outside the main protocol, METHODOLOGY.md §2.2)
+```
+
+### Context
+
+The blocked split (D10) fits on weeks that lie *after* the test weeks — within-season interpolation; the chronological run
+(EXP-2026-10-26-004) never refits — extrapolation, 7–41 % false alarms at α = 1 %. D26 limits the recommendation to detectors
+"refitted as season and strategy move", which no experiment has tested. This entry measures it.
+
+### Objective
+
+Design D28, written here and in `PROGRESS.md` **before any run**:
+
+- **Refit:** weekly, at the start of each 7-day block (`splits.block_number`), from block 4 (2020-01-12 23:00 UTC: first block
+  with ≥ 13 days of fit-mask history after the start-up weeks, D18) to the last block; each week's model is fitted on the
+  fit-mask rows of the trailing **4 weeks** (primary), no gap. Also reported, not used to select: 2 weeks, 8 weeks, expanding.
+- **Scoring:** each week is scored by its own model, starting 1 day earlier (chart / lag warm-up); score = detector score /
+  `threshold(0.01)`, alarm = ratio > 1; α = 1 % only.
+- **Context:** set-points quasi-constant in a window (one value on ≥ 99 % of the fit rows) are dropped from that week's model
+  (a constant column is collinear with the intercept; a later step in it would create a spurious prediction jump).
+- **Evaluation:** `evaluate(..., fitted=walk_forward_detector)` on the protocol data: same test weeks, injected copies, seeds,
+  interior check (D22); pooled intervals as in the final comparison. Calibration on the protocol test weeks (paired with blocked)
+  and on all clean scored weeks (deployment number). Real faults: 4 of 7 scoreable (28–31 January); the December and
+  8 January events precede the first model and are reported as not scoreable.
+- **Shortlist:** G, M, Rc, S-exo, V-exo, E-0.2-exo (all four windows); AE-C on the 4-week window only, with its training tail
+  (walk-forward has no validation set).
+
+**H7 (falsifiable):** with the 4-week window, E-0.2-exo (i) is calibrated — pooled 95 % interval lower bound ≤ 1 % — and
+(ii) is in the shortlist's top group (rule R step 2, EXP-2026-10-26-005) in ≥ 4 of the 6 categories (I1, I2, in-band I2, I3,
+I4, I5). Refuted if either fails.
+
+*Clarification added before the run:* (i) is evaluated on the protocol test weeks (the rows rule R uses, cluster bootstrap over
+compartment × week); the false-alarm rate over all clean scored weeks is reported next to it as the deployment number. The top
+group of (ii) uses the event-bootstrap percentile intervals of the final comparison, over the 7 shortlisted detectors at 4 weeks.
+
+**Decision rule (declared):** H7 holds → the headline becomes "refitted weekly: calibrated, N notifications a week";
+E-0.2-exo fails but another shortlisted detector passes (i) and (ii) → the recommendation moves to it (revision of D23);
+no detector calibrated → negative headline, V-exo named as the robust change detector. Outcome recorded as D29.
+
+### Operations
+
+- New shared code (robustness run, no protocol change): `src/greenhouse_ad/walkforward.py` — `WalkForward` (implements the
+  `Detector` protocol: one model per 7-day block from `FIRST_BLOCK` = 4, fitted on the trailing window of the rows it is given,
+  score = model score / model `threshold(α)`, `threshold(α)` = 1, 1-day warm-up, rows before block 4 unscored) and
+  `quasi_constant` (≥ 99 % one value); `tests/test_walkforward.py` (past-only windows, ratio score, no score before block 4,
+  quasi-constant set-points dropped). `detectors/benchmarks.py`: `_Benchmark` gains `setpoints=` (default `True`, unchanged
+  behaviour) so the walk-forward filter applies to AE-C; test added. Suite: 112 pass.
+- `notebooks/10_robustness/03_walk_forward.ipynb`: per compartment, `WalkForward(make, weeks).fit(X[fit_mask], C[fit_mask])` over
+  the whole season (D18 mask), then `evaluate(None, load(c), alphas=(0.01,), fitted=wf)` — blocked protocol data, so test weeks,
+  injected copies, seeds and interior check are those of `protocol-v1`. Windows 4 w (primary), 2 w, 8 w, expanding; AE-C on 4 w
+  only (`tail="training"`, all set-points minus the quasi-constant ones, as method 08 used all set-points). Blocked reference:
+  the blocked part of `data/processed/robustness_chronological.pkl` (EXP-2026-10-26-004). Cache
+  `data/processed/walk_forward.pkl`, progress log `walk_forward.log`.
+- Pooled metrics as in the final comparison: false-alarm rate with (compartment × week) cluster bootstrap on the protocol test
+  weeks and on all clean scored weeks (block ≥ 4); per-type excess (I1 harness, I2–I5 interior) with event bootstrap
+  (B = 2000, seed 0); top groups over the 7 shortlisted detectors; Reference real faults with start ≥ block 4.
+- Execution: the notebook was executed in a cloud workspace (2 CPUs, Python 3.12 from the same `uv.lock`) on copies of the
+  repository code and of the 7 climate/weather CSV files, because runs longer than 3 minutes cannot be kept alive on the local
+  machine; the executed notebook and its cache were copied back.
+
+### Results
+
+- **Calibration (α = 1 %, protocol test weeks, 4 w):** G 1.91 % (0.94–3.15), M 3.39, Rc 3.05, S-exo 3.83, V-exo 1.49 (1.12–1.87),
+  **E-0.2-exo 7.49 (4.54–10.77)**, AE-C 6.85; all clean scored weeks: 1.93 (V-exo) – 10.15 % (AE-C), E-0.2-exo 8.60 %,
+  1.57 notifications/day (blocked 0.27). Chronological for comparison: 7.3–40.6 %. Only G's interval reaches 1 %.
+- **Windows (test weeks, 2 w / 4 w / 8 w / expanding):** E-0.2-exo 9.93 / 7.49 / 6.17 / 5.24 %; Rc 4.69 → 2.08; S-exo 5.45 → 2.54;
+  V-exo 1.49–1.73; G 1.30 → 3.77, M 3.09 → 5.24 — longer history helps the context models, hurts the global ones.
+- **Detection (interior excess, blocked → 4 w):** E-0.2-exo I2 0.39 → 0.48, in-band I2 0.32 → 0.43, I3 0.23 → 0.20, I4 0.64 → 0.35,
+  I5 0.49 → 0.62, I1 0.41 → 0.54; S-exo similar (I4 0.36 → 0.18); AE-C I2 0.13 → 0.43, I5 0.15 → 0.69, I4 0.46 → 0.12.
+  Top groups (4 w, 7 detectors): E-0.2-exo 5 (not I1), S-exo 5 (not I4), Rc 4, AE-C 4, G / M / V-exo 1.
+- **Real faults:** 4 of 4 scoreable detected by every detector. **Attribution:** 0.73–0.82 (blocked 0.86–0.91).
+- **Weekly curve (E-0.2-exo, median over compartments):** 0.3–1.6 % in February, up to 15 % (weeks of 19 January, 17 May);
+  median weekly rate per compartment 4.8–6.4 %; the worst 3 weeks hold 32–55 % of the alarms.
+- **Exploratory diagnostic (added after the verdict, notebook §7):** the out-of-sample 99th percentile of the E-0.2-exo score ratio
+  is at the saturation cap of the training-tail score (1.95 = log10(n + 1) / 2) in 4 of 6 compartments, 1.50–1.60 in the other
+  two — next week's 1 % quantile lies beyond the largest in-window training score.
+
+### Interpretation
+
+- Weekly refitting removes most of the chronological collapse (E-0.2-exo 40.6 → 7.5 %) but not the calibration gap. The threshold
+  is read from the residual tail of the same rows the model was fitted on; residuals one week ahead are wider. The blocked split
+  hid this because its training weeks surround the test weeks.
+- The detection profile survives — E-0.2-exo and S-exo remain the broadest detectors, and correlation breaks and context swaps are
+  detected better by models fitted on the last four weeks; slow drifts are detected about half as well.
+- Deployment needs thresholds from out-of-sample scores (e.g. the previous weeks' walk-forward scores) — a method change, not run.
+
+### Negative Results
+
+- **H7 refuted:** (i) fails (7.49 %, interval 4.54–10.77 % above 1 %), (ii) holds (5 top groups).
+- The declared decision rule did not cover the observed case: no detector passes (i) and (ii), but one (G) passes (i) alone with a
+  single top group — so neither "the recommendation moves" nor "no detector calibrated" applies literally. Outcome left to D29
+  (proposed, not yet approved).
+
+### Status & Summary
+
+- **Completed (run and analysis); D29 pending.** Under a deployable weekly refit no shortlisted detector is both calibrated and
+  broad; E-0.2-exo keeps its detection profile at ≈ 7.5× the nominal false-alarm rate.
+
+### References
+
+- `notebooks/10_robustness/03_walk_forward.ipynb`, `reports/robustness/RESULTS.md` §(c), `src/greenhouse_ad/walkforward.py`;
+  cache `data/processed/walk_forward.pkl` (+ `walk_forward.log`).
+- Related: EXP-2026-10-26-004 (chronological, transfer), EXP-2026-10-25-016 (final comparison), EXP-2026-10-26-005 (rule R).
+
+
+<a id="exp-2026-10-26-007"></a>
+## EXP-2026-10-26-007 — Out-of-sample thresholds for the weekly-refit detectors (H8)
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-007
+status: completed
+tags: [robustness, deployment, walk-forward, thresholds, calibration, H8]
+related: [EXP-2026-10-26-006, EXP-2026-10-26-005, EXP-2026-10-25-016]
+protocol: protocol-v1 (unchanged — robustness run outside the main protocol, METHODOLOGY.md §2.2)
+```
+
+### Context
+
+EXP-2026-10-26-006 (D28): with weekly refit on the trailing 4 weeks, E-0.2-exo keeps its detection profile but alarms 7.49 % at
+α = 1 %; its training-tail threshold saturates out of sample in 4 of 6 compartments — the 1 % level of next week lies beyond the
+largest in-window training value. D29: option A — test thresholds taken from out-of-sample statistics.
+
+### Objective
+
+Design D31, written here and in `PROGRESS.md` **before any run**:
+
+- **Models:** the D28 week models (trailing 4 weeks, fit mask, quasi-constant set-points dropped, 1-day warm-up).
+- **Statistic:** each model's raw statistic — D² (M, S-exo, V-exo, Rc), chart T² (E-0.2-exo), the analytic Gaussian score (G).
+  The capped training-tail p-value of D28 cannot be recalibrated where it saturates.
+- **Threshold of week b:** τ_b = (1 − α) quantile, α = 1 %, of the out-of-sample statistics of the clean (unflagged) rows of the
+  trailing **4 previous weeks** — each week scored by its own past-only model; at least 2 weeks → first recalibrated week =
+  block 6 (2020-01-26 23:00 UTC). Score = statistic / τ_b, alarm = score > 1. Sensitivity: trailing 2 weeks; all previous weeks
+  (min 2).
+- **Shortlist:** G, M, Rc, S-exo, V-exo, E-0.2-exo (AE-C dropped: a benchmark, ≈ 70 s per refit).
+- **Evaluation:** `evaluate(..., fitted=…)` on the protocol data, then restricted to what is scored — protocol test weeks 9, 14, 19
+  and injected events starting at or after block 6; the 4 real faults of 28–31 January. Blocked and D28 walk-forward re-reported
+  on the same weeks and events (paired).
+
+**H8 (falsifiable):** E-0.2-exo with out-of-sample thresholds (i) is calibrated — pooled 95 % interval lower bound ≤ 1 % on test
+weeks 9/14/19 (cluster bootstrap, compartment × week) — and (ii) is in the top group of the 6 recalibrated detectors (event
+bootstrap, rule R step 2) in ≥ 4 of 6 categories. Refuted if either fails.
+
+**Decision rule (declared, complete):** H8 holds → headline "deployable with weekly refit and out-of-sample thresholds",
+recommendation E-0.2-exo with them; H8 fails but another recalibrated detector passes (i) and (ii) → that detector is the
+deployment recommendation, E-0.2-exo reported as the broadest detector with its false-alarm rate; no recalibrated detector passes
+both → negative headline (D29 option B). Outcome: D32.
+
+### Operations
+
+- `src/greenhouse_ad/walkforward.py`: `raw_statistic` (detector `statistic` when present, else `score`) and
+  `OutOfSampleThreshold` (wraps a fitted `WalkForward`; `calibrate_out_of_sample(X, C, clean)` sets τ_b from the clean rows of the
+  trailing previous weeks, each scored by its own week model; `score` = statistic / τ_b; `threshold(α)` = 1; `explain` = week-model
+  contributions on weeks with a threshold). Test `test_out_of_sample_threshold_uses_past_weeks_only` (thresholds from block 6,
+  τ_b = 99th percentile of blocks b − 4 … b − 1, score ratio, no score before block 6). Suite: 113 pass.
+- `notebooks/10_robustness/04_oos_thresholds.ipynb`: per compartment and detector, one `WalkForward(make, 4)` fit on the D18
+  fit-mask rows, its statistic computed once, three threshold variants (4 previous weeks — primary, 2, all), each evaluated with
+  `evaluate(None, load(c), alphas=(0.01,), fitted=…)`. Restriction to scored rows/events (test weeks 9/14/19, events from block 6,
+  real faults from 28 January) applied in the analysis to every setting — blocked (`robustness_chronological.pkl`), D28 walk-forward
+  (`walk_forward.pkl`) and the three out-of-sample variants. Cache `data/processed/oos_thresholds.pkl`, log `oos_thresholds.log`.
+- Executed in the cloud workspace with the same `uv.lock` (as EXP-2026-10-26-006); notebook and cache copied back.
+
+### Results
+
+- **Calibration, test weeks 9/14/19 (α = 1 %), out-of-sample 4 w:** G 0.60 %, M 0.52, Rc 0.58, S-exo 1.00, V-exo 0.69,
+  **E-0.2-exo 1.73 (0.62–3.08)** — training tail (D28) on the same weeks: 1.24–6.18 % (E-0.2-exo 6.18); blocked: 0.25–1.18 %.
+  2 previous weeks: 0.85–2.90 %; all previous weeks: 0.26–0.88 % (E-0.2-exo 0.88, 0.13–1.83).
+- **All clean scored weeks from block 6:** 1.17 (V-exo) – 2.69 % (E-0.2-exo, 1.73–3.98; 0.46 notifications/day). E-0.2-exo
+  median weekly rate ≈ 0 % in February, 2.9 % (week of 1 March), 2.3–5.4 % in May.
+- **Detection (events from block 6), E-0.2-exo blocked / training tail / out-of-sample:** I1 0.41 / 0.57 / 0.36, I2 0.38 / 0.49 /
+  0.33, in-band I2 0.33 / 0.45 / 0.31, I3 0.24 / 0.23 / 0.22, I4 0.67 / 0.38 / 0.51, I5 0.56 / 0.67 / 0.42. Top groups (6 recalibrated
+  detectors): E-0.2-exo 5, S-exo 5, Rc 4, G / M / V-exo 1. Attribution 0.81–0.90.
+- **Real faults (4 scoreable):** E-0.2-exo 0/4, S-exo 0/4, G 2/4, M 2/4, Rc 4/4, V-exo 4/4 (all 4/4 under blocked and training tail).
+- **Exploratory diagnostic (added after the verdict, notebook §6):** Reference τ = 4,061 (block 6), 1,464 (block 7) vs 20–40 in
+  normal weeks, set by the week of 19 January (99th percentile 6,238; 18 the week before); fault statistics 65–312. Same inflation in
+  IUACAAS (≈ 329, blocks 9–12) and Digilog (100–169, last blocks).
+
+### Interpretation
+
+- The D28 calibration gap is a threshold problem: thresholds from past out-of-sample statistics bring the weekly-refit models to
+  near nominal on the test weeks at a modest detection cost.
+- Remaining: (a) over all weeks 1.2–2.7 % (strategy-change weeks); (b) the 4-week quantile is not robust to one bad week — it raises
+  the threshold for the following weeks and, in Reference, hides all four real faults from E-0.2-exo and S-exo.
+
+### Negative Results
+
+- Real faults were not part of H8 (unlike rule R's eligibility, ≥ 6/7). Under the declared criteria H8 is supported, but the
+  recommended detector misses the 4 scoreable real faults with these thresholds.
+
+### Status & Summary
+
+- **Completed; H8 supported as declared; D32 pending** (the real-fault miss and the all-weeks rate are caveats the declared rule
+  does not weigh).
+
