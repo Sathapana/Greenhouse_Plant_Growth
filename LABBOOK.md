@@ -36,6 +36,7 @@
 | [EXP-2026-10-26-001](#exp-2026-10-26-001) | 2026-10-26 | Data provenance correction — Kaggle mirror, not the 4TU archive | completed | Copy used = Kaggle mirror; MD5 check not applicable; docs corrected; `py7zr` removed |
 | [EXP-2026-10-26-002](#exp-2026-10-26-002) | 2026-10-26 | Literature TODO — Baptista duration classes, Prenger & Ling VPD limits | completed | VPD limits read first-hand (AEX-804-01: < 0.43 / < 0.20 kPa); Baptista full text still inaccessible; VPD < 0.2 kPa windows ⊂ RH > 90 %; H4 unchanged; D24 approved |
 | [EXP-2026-10-26-003](#exp-2026-10-26-003) | 2026-10-26 | Set-point leakage check (review issue 1): response test + ablation of S / E-0.2 | completed | 9 of 11 `*_vip` exogenous everywhere; feedback only Automatoes `window_pos_lee_vip`, Digilog `co2_vip`; E-0.2-exo top group in 5/6, 1.08 %, 7/7; leakage ≈ +0.02 on I2; D25 approved |
+| [EXP-2026-10-26-004](#exp-2026-10-26-004) | 2026-10-26 | Robustness runs: chronological split and cross-compartment transfer (7 detectors) | completed | Chronological: all miscalibrated (E-0.2-exo 40.6 %, V-exo 7.3 % at α = 1 %); H5 refuted for the state models (2/8 pairs, V-exo only); transfer: context models 11–37 % off-diagonal vs G/M 1.6–2.5 %; H6 partly (V-exo, Rc); D26 approved |
 
 ---
 
@@ -2543,3 +2544,110 @@ top group"**. H1 unchanged: in-band I2 excess E-0.2-exo 0.32 (0.26–0.37), S-ex
 - `notebooks/00_protocol/04_setpoint_leakage.ipynb`, `src/greenhouse_ad/detectors/residual_based.py` (`exog`)
 - Related: EXP-2026-10-25-001 (actuators react within the step, D13), EXP-2026-10-25-011 (set-points in the context),
   EXP-2026-10-25-013 (S), EXP-2026-10-25-016 (final comparison, D23).
+
+
+<a id="exp-2026-10-26-004"></a>
+## EXP-2026-10-26-004 — Robustness runs promised in `METHODOLOGY.md` §2.2: chronological split and cross-compartment transfer (next action 18)
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-004
+status: completed
+tags: [robustness, drift, chronological-split, transfer, H5, H6]
+related: [EXP-2026-10-24-004, EXP-2026-10-25-004, EXP-2026-10-25-016, EXP-2026-10-26-003]
+protocol: protocol-v1 (unchanged — both runs are declared in §2.2 as robustness experiments outside the main protocol)
+```
+
+### Objective
+
+Run the two robustness experiments §2.2 promises and the review found missing: (a) **chronological split** — train on the past,
+test on the following weeks; (b) **cross-compartment transfer** — fit on compartment A, evaluate on B.
+
+**Shortlist (declared; one per family + baseline):** G (univariate Gaussian bands), M (Mahalanobis), Rc (context regression),
+**S-exo**, **V-exo**, **E-0.2-exo** (static residual, VARX, MEWMA λ = 0.2, each with the exogenous set-points of its own
+compartment, D25 — V-exo instead of the planned V because the D25 leakage argument applies to every detector conditioning on
+set-points), AE-C (autoencoder on X + context, kept exactly as evaluated in method 08 — a black-box reference, with all
+set-points).
+
+**Harness (shared code, no protocol change):** `evaluate.load(..., split="chronological")` (`splits.chronological_split`:
+first 60 % train, 20 % val, 20 % test, 1-day buffer; D18 fit mask still applies → train 2019-12-30 → 03-23, val 03-24 → 04-26,
+test 04-26 → 05-29 UTC); `evaluate(..., fitted=det)` evaluates a detector fitted elsewhere. Everything else as in the final
+comparison: σ and thresholds from the (chronological / A's) training rows, D19 injected copies with the protocol seeds, D22
+interior check, α = 1 %, pooled intervals by (compartment, week) cluster bootstrap and by event bootstrap (B = 2000, seed 0).
+
+**(a) Chronological split.** Outputs: pooled test false-alarm rate; weekly false-alarm rate over the test period (drift
+curve); per-type detection excess (I1 harness, I2–I5 interior) next to the blocked-split values.
+Expectation (EDA 03): every detector is miscalibrated (2–27 % at 1 % for univariate bands).
+**H5 (declared):** context-conditioned models (Rc, S-exo, V-exo, E-0.2-exo) degrade less than the global ones (G, M), because
+set-points and weather absorb the seasonal change. Operational: for each of the 4 × 2 (context, global) pairs, the paired
+difference of pooled chronological test false-alarm rates (global − context, same rows; cluster bootstrap) has its 95 % interval
+above 0. **Supported** if all 8 hold, **refuted** if none, otherwise partly supported (named pairs). Weekly-refit variant: not run
+(a method choice, optional in the plan).
+
+**(b) Cross-compartment transfer.** All 6 × 6 (A, B) pairs per detector; A's fitted detector (A's exogenous set-points, A's
+validation for the validation-tail AE-C) evaluated on B's clean validation/test rows, B's injected copies (B's σ, protocol
+seeds) and B's real faults; the diagonal must reproduce the main results. Outputs: 6 × 6 heatmaps of the test false-alarm rate
+and of the mean detection excess (5 types).
+**H6 (declared, open):** context models transfer better than global ones — open because the set-points encode each team's
+strategy. Operational: over the 30 off-diagonal pairs, (i) the median calibration distance |log10(rate / 1 %)| (rate floored at
+0.01 %) is smaller, and (ii) the median mean detection excess is larger, for each context model than for both G and M.
+**Supported** if (i) and (ii) hold for all four context models, **refuted** if neither holds for any, otherwise partly.
+
+### Operations
+
+- Shared code (`main`, no protocol change): `evaluate.load(..., split="chronological")`, `evaluate(..., fitted=det)`,
+  `features.FEEDBACK_SETPOINTS` / `exogenous_setpoints` (D25 as a constant) + tests (108 pass).
+- `notebooks/10_robustness/01_chronological.ipynb`: the 7 detectors under the blocked and the chronological split (84 fits),
+  pooled calibration, paired H5 differences, weekly drift curve, per-type excess, real faults; cache
+  `data/processed/robustness_chronological.pkl`. Sensitivity without the wind-down block computed from the same cache.
+- `notebooks/10_robustness/02_cross_compartment.ipynb`: 7 × 6 fits on A, 252 (A, B) evaluations, heatmaps, off-diagonal summary,
+  H6; cache `data/processed/robustness_transfer.pkl`. Report: `reports/robustness/RESULTS.md`.
+
+### Results
+
+**(a) Chronological split** (pooled test false-alarm rate at α = 1 %, cluster interval):
+
+| | G | M | Rc | S-exo | V-exo | E-0.2-exo | AE-C |
+|---|---|---|---|---|---|---|---|
+| blocked | 0.62 % | 0.51 | 0.84 | 1.24 | 0.92 | 1.08 | 0.76 |
+| chronological | 23.6 (19.1–28.5) | 33.9 | 36.0 | 30.5 | **7.3 (5.6–9.2)** | **40.6 (32.4–49.4)** | 10.5 |
+| w/o wind-down | 20.5 | 30.1 | 31.0 | 26.1 | 6.8 | 35.9 | 7.9 |
+
+- Drift: weekly median rate 7–15 % (last week of April) → 48–73 % (last week of May) for the state models; V-exo 3–10 %.
+- **H5: 2 of 8 pairs** (V-exo vs G +16 pp, vs M +27 pp) → formally *partly supported*, in substance **refuted** for the state
+  models: Rc / S-exo / E-0.2-exo alarm more than G (−12 / −7 / −17 pp) and are not distinguishable from M.
+- Detection collapses with calibration: interior excess I2 ≤ 0.16, I3 ≤ 0.04, I4 ≤ 0.06 (AE-C 0.22); I5 survives for S-exo 0.61
+  and E-0.2-exo 0.56. Real faults 5–7 / 7.
+
+**(b) Transfer** (30 off-diagonal pairs): median test rate V-exo 1.5 % (15 pairs within 0.5–2 %), G 1.6 %, M 2.5 %, Rc 10.9 %,
+S-exo 32 %, E-0.2-exo 37 %, AE-C 35 %; median mean detection excess Rc 0.23, M 0.21, S-exo 0.18, G 0.18, V-exo 0.15, E-0.2-exo
+0.13, AE-C 0.11. Diagonal identical to the blocked run. **H6: partly supported** — (i) only V-exo, (ii) only Rc; S-exo and
+E-0.2-exo neither.
+
+### Negative Results
+
+- H5 refuted for the state models: conditioning on set-points and weather makes the detectors *more* sensitive to drift, not less.
+- The recommended detector E-0.2-exo is the least robust of the shortlist in both runs (chronological 40.6 %, transfer median
+  37 %).
+
+### Interpretation
+
+- Under the blocked split the detectors interpolate within one season and one compartment; here they extrapolate. The context
+  → climate relation shifts with the season and differs between teams; models with narrow residuals leave them fastest. The
+  one-step innovation (V-exo) is robust because it only judges the next step, and blind to persistent states for the same reason.
+- The main-protocol ranking and D23/D25 stand for their scope — detectors fitted on data representative of the period they
+  monitor. They do not support deploying a model trained on past weeks or on another compartment without refitting.
+
+### Status & Summary
+
+- **Completed.** H5 refuted for the state models (formally partly supported via V-exo); H6 partly supported, not for E-0.2-exo.
+  Robustness: V-exo best in both runs, G and M next, S-exo and E-0.2-exo last; AE-C (better under drift) and Rc (better under
+  transfer) in between.
+- **D26** (approved 2026-10-26): keep the D23/D25 recommendation with an explicit scope (per compartment, refitted on representative data);
+  record H5/H6 verdicts in `PROJECT.md`; weekly-refit variant → future work (`PROJECT.md` §11.4).
+
+### References
+
+- `reports/robustness/RESULTS.md`, `notebooks/10_robustness/`, `src/greenhouse_ad/evaluate.py`
+- Related: EXP-2026-10-24-004 (EDA 03: chronological split 2–27 %), EXP-2026-10-25-004 (EDA 08: borrowed models 0.07–28 %),
+  EXP-2026-10-25-016, EXP-2026-10-26-003.

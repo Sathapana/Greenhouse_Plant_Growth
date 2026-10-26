@@ -92,3 +92,12 @@ def test_interior_detection_ignores_event_edges():
     a[idx[110]] = True                                         # interior alarm (event 2)
     r = interior_detection(a, truth)
     assert r.tolist()[0] is False and r.isna().iloc[1] and r.tolist()[2] is True   # event 1 (10 min) has no interior
+
+
+def test_exogenous_setpoints_d25():
+    from greenhouse_ad.features import FEEDBACK_SETPOINTS, exogenous_setpoints
+    from greenhouse_ad.io import COMPARTMENTS
+    assert exogenous_setpoints("Reference") == SETPOINT_COLS
+    assert "window_pos_lee_vip" not in exogenous_setpoints("Automatoes") and "co2_vip" in exogenous_setpoints("Automatoes")
+    assert "co2_vip" not in exogenous_setpoints("Digilog") and len(exogenous_setpoints("Digilog")) == len(SETPOINT_COLS) - 1
+    assert set(FEEDBACK_SETPOINTS) <= set(COMPARTMENTS)

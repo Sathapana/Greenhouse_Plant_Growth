@@ -109,6 +109,12 @@ conditions only on the set-points exogenous in its compartment. It stays in the 
 (0.48–1.79), 7/7 real faults, 0.27 notifications/day; the leakage gain of the all-set-point version was ≈ +0.02 on correlation
 breaks and ≈ 0 elsewhere. The numbers above (with all set-points) stand as measured; `notebooks/00_protocol/04_setpoint_leakage.ipynb`.
 
+**Scope — D26 (2026-10-26, robustness runs, EXP-2026-10-26-004, `reports/robustness/RESULTS.md`).** The blocked split measures
+interpolation within one season and one compartment. Trained on Dec–Mar and tested on late Apr–May, E-0.2-exo alarms 40.6 % at
+α = 1 % (every detector 7–41 %); fitted on another compartment, 37 % (median). The recommendation holds for a detector fitted per
+compartment on data representative of the period it monitors — in deployment, refitted as season and strategy move. The one-step
+VARX innovation (V-exo) is the drift- and transfer-robust change detector (7.3 %, 1.5 %) but is blind to stuck sensors and drifts.
+
 ## Limits
 
 - Six compartments of one season and one crop; anomalies are synthetic (D19) apart from 7 real Reference faults.

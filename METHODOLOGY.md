@@ -80,7 +80,9 @@ detector setting, made on training rows only.
   block in which four teams stopped CO₂ enrichment — a strategy no training block contains. It stays in validation;
   every calibration result is also reported without it (`splits.wind_down_mask`) as a sensitivity check.
 - **Robustness experiment:** a chronological split (train on the past, test on the following weeks) is still run,
-  separately, to report how each method degrades under drift.
+  separately, to report how each method degrades under drift. Run 2026-10-26 (`evaluate.load(split="chronological")`,
+  `notebooks/10_robustness/`, `reports/robustness/RESULTS.md`): every detector miscalibrated (7–41 % at α = 1 %); the blocked
+  split measures interpolation within the season, so results hold for detectors refitted on representative data (D26).
 - Validation = clean data only, used to set thresholds.
 - Test = clean copy (for calibration) + injected copy (for detection).
 - **Unit of modelling (D17, EDA step 8):** one model per compartment — every detector is fitted and evaluated on its own
@@ -88,7 +90,8 @@ detector setting, made on training rows only.
   from another compartment alarms 0.07–28 % at α = 1 %, and pooled models are calibrated only by being wider (less sensitive).
 - **Fit mask (D18):** detectors are fitted on training rows that are unflagged and after the start-up weeks
   (`features.fit_mask`; before 2019-12-30 23:00 UTC excluded); those rows stay in the data.
-- Cross-compartment experiment (robustness, not the main protocol): fit on compartment A, evaluate on compartment B.
+- Cross-compartment experiment (robustness, not the main protocol): fit on compartment A, evaluate on compartment B
+  (`evaluate(..., fitted=det)`; run 2026-10-26: global models transfer at 1.6–2.5 %, context models at 11–37 % off-diagonal, D26).
 
 ### 2.3 Anomaly injection taxonomy
 

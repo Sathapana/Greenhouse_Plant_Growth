@@ -47,3 +47,31 @@ def test_harness_with_trivial_detectors():
     i3 = always["injection"].set_index("kind").loc["I3"]
     assert (i3["interior recall"] == 1).all() and (i3["interior null"] == 1).all()   # long I3 windows have an interior
     assert never["injection"]["interior recall"].fillna(0).eq(0).all()
+
+
+class Mean:
+    """Score = |x_Tair − training mean|; threshold 2."""
+    def fit(self, X, context=None):
+        self.mu = X["Tair"].mean()
+        return self
+    def score(self, X, context=None): return (X["Tair"] - self.mu).abs()
+    def threshold(self, alpha): return 2.0
+    def explain(self, X, context=None): return pd.DataFrame(0.0, index=X.index, columns=X.columns)
+
+
+def test_fitted_detector_is_used_as_is():
+    data = _data()
+    own = evaluate(Mean, data, kinds=("I1",))
+    det = Mean().fit(data.X[data.train])
+    same = evaluate(None, data, kinds=("I1",), fitted=det)
+    pd.testing.assert_frame_equal(own["calibration"], same["calibration"])
+    det.mu += 10                                          # "another compartment": every row alarms
+    moved = evaluate(None, data, kinds=("I1",), fitted=det)
+    assert (moved["calibration"]["rate"] == 1).all()
+
+
+def test_load_rejects_unknown_split():
+    import pytest
+    from greenhouse_ad.evaluate import load
+    with pytest.raises(ValueError):
+        load("Reference", wx=pd.DataFrame(), split="random")

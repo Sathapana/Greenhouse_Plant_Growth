@@ -31,6 +31,9 @@ ACTUATOR_COLS: tuple[str, ...] = ("AssimLight", "VentLee", "Ventwind", "EnScr", 
 LIGHT_COLS: tuple[str, ...] = ("Tot_PAR", "Tot_PAR_Lamps", "qc_Tot_PAR_Lamps")
 SETPOINT_COLS: tuple[str, ...] = ("t_heat_vip", "t_ventlee_vip", "t_ventwind_vip", "t_rail_min_vip", "t_grow_min_vip",
                                   "co2_vip", "dx_vip", "assim_vip", "scr_enrg_vip", "scr_blck_vip", "window_pos_lee_vip")
+# D25 (EXP-2026-10-26-003): set-points the controller computes from the measured climate in that compartment (feedback) —
+# not used as context there; every other realised set-point is a schedule (exogenous)
+FEEDBACK_SETPOINTS: dict[str, tuple[str, ...]] = {"Automatoes": ("window_pos_lee_vip",), "Digilog": ("co2_vip",)}
 WEATHER_COLS: tuple[str, ...] = ("Tout", "Rhout", "AbsHumOut", "Iglob", "PARout", "Pyrgeo", "RadSum", "Windsp",
                                  "Winddir", "Rain")
 
@@ -68,6 +71,11 @@ def regime(sun: pd.Series, lamps: pd.Series) -> pd.Series:
     code = sun.astype("Int8") * 2 + lamps.astype("Int8")             # night 0, night+lamps 1, day 2, day+lamps 3
     labels = pd.Categorical.from_codes(code.fillna(-1).astype(int), categories=list(REGIMES))
     return pd.Series(labels, index=sun.index, name="regime")
+
+
+def exogenous_setpoints(compartment: str) -> tuple[str, ...]:
+    """``SETPOINT_COLS`` without the compartment's feedback set-points (D25) — the ``setpoints=`` of the ``-exo`` detectors."""
+    return tuple(c for c in SETPOINT_COLS if c not in FEEDBACK_SETPOINTS.get(compartment, ()))
 
 
 def diurnal(index: pd.DatetimeIndex, harmonics: int = 2) -> pd.DataFrame:

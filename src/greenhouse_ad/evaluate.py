@@ -13,6 +13,10 @@ It implements §2 and adds no rule of its own, so every method branch is evaluat
 Optional hook (not part of the ``Detector`` protocol): a detector with a ``calibrate(X_val, context_val)`` method gets the
 clean validation rows before ``threshold`` is called — for empirical thresholds ("validation = clean data only, used to set
 thresholds", §2.2).
+
+Robustness runs (§2.2, outside the main protocol): ``load(..., split="chronological")`` uses ``splits.chronological_split``;
+``evaluate(..., fitted=det)`` evaluates a detector already fitted (and calibrated) on another compartment — fit on A,
+evaluate on B with B's own clean rows, real faults and injected copies (B's σ and seeds).
 """
 from __future__ import annotations
 
@@ -29,7 +33,7 @@ from greenhouse_ad.injection import KINDS, MAGNITUDES, copy_seed, inject
 from greenhouse_ad.io import COMPARTMENTS
 from greenhouse_ad.metrics import (alarm_runs, attribution, event_detection, false_alarms_per_day, interior_detection,
                                    pr_auc, rate_with_ci)
-from greenhouse_ad.splits import TEST, TRAIN, VAL, blocked_split, wind_down_mask
+from greenhouse_ad.splits import TEST, TRAIN, VAL, blocked_split, chronological_split, wind_down_mask
 
 ALPHAS: tuple[float, ...] = (0.01, 0.001)
 HARD_FAULTS = ("out_of_range", "glitch", "humdef_mismatch", "halo")
@@ -51,11 +55,16 @@ class CompartmentData:
         self.sigma = self.X[self.train].std()
 
 
-def load(compartment: str, wx: pd.DataFrame | None = None) -> CompartmentData:
-    """Cleaned data of one compartment with the protocol masks."""
+SPLITS = {"blocked": blocked_split, "chronological": chronological_split}
+
+
+def load(compartment: str, wx: pd.DataFrame | None = None, split: str = "blocked") -> CompartmentData:
+    """Cleaned data of one compartment with the protocol masks; ``split="chronological"`` for the robustness run (§2.2)."""
+    if split not in SPLITS:
+        raise ValueError(f"unknown split {split!r}")
     d = clean_climate(compartment)
     wx = clean_weather() if wx is None else wx
-    split = blocked_split(d.index)
+    split = SPLITS[split](d.index)
     clean = fit_mask(d, exclude_start_up=False)
     reasons = qc_reasons(d)[list(X_VARS)]
     return CompartmentData(name=compartment, X=monitored(d), context=context(d, wx),
@@ -75,12 +84,16 @@ def _share(flags: pd.Series) -> float:
 
 
 def evaluate(make_detector: Callable[[], Detector], data: CompartmentData, alphas: tuple[float, ...] = ALPHAS,
-             kinds: tuple[str, ...] = KINDS) -> dict[str, pd.DataFrame]:
-    """Run the protocol for one compartment. Returns tables: calibration, real_faults, events, injection."""
+             kinds: tuple[str, ...] = KINDS, fitted: Detector | None = None) -> dict[str, pd.DataFrame]:
+    """Run the protocol for one compartment. Returns tables: calibration, real_faults, events, injection.
+    ``fitted``: a detector fitted (and calibrated) elsewhere, used as is (``make_detector`` is then ignored)."""
     X, C = data.X, data.context
-    det = make_detector().fit(X[data.train], C[data.train])
-    if hasattr(det, "calibrate"):
-        det.calibrate(X[data.val], C[data.val])
+    if fitted is not None:
+        det = fitted
+    else:
+        det = make_detector().fit(X[data.train], C[data.train])
+        if hasattr(det, "calibrate"):
+            det.calibrate(X[data.val], C[data.val])
     wd = wind_down_mask(X.index)
     alpha_main = alphas[0]
 
