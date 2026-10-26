@@ -103,6 +103,12 @@ alternative when isolated spikes matter more than stuck sensors and drifts.
 Alternatives: S alone (best ranking, ≈ 5× the notifications, weak on persistent faults); no single recommendation (report only the
 trade-off table).
 
+**Note — D25 (2026-10-26, set-point leakage check, EXP-2026-10-26-003).** Two of the set-points are controller feedback in one
+compartment each (Automatoes `window_pos_lee_vip`, Digilog `co2_vip`); the recommended detector is therefore **E-0.2-exo**, which
+conditions only on the set-points exogenous in its compartment. It stays in the top group in the same five categories — 1.08 %
+(0.48–1.79), 7/7 real faults, 0.27 notifications/day; the leakage gain of the all-set-point version was ≈ +0.02 on correlation
+breaks and ≈ 0 elsewhere. The numbers above (with all set-points) stand as measured; `notebooks/00_protocol/04_setpoint_leakage.ipynb`.
+
 ## Limits
 
 - Six compartments of one season and one crop; anomalies are synthetic (D19) apart from 7 real Reference faults.

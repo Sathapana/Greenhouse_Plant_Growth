@@ -68,7 +68,7 @@ def mcusum(W: np.ndarray, k: float) -> np.ndarray:
 class _Chart:
     empirical_cov = True        # MEWMA: Σ of the chart vector from training; MCUSUM: Σ_e (D² = ‖S_t‖²)
 
-    def __init__(self, tail: str, setpoints: bool, residual: str):
+    def __init__(self, tail: str, setpoints: bool | tuple[str, ...], residual: str):
         if tail not in ("training", "validation"):
             raise ValueError(f"unknown tail {tail!r}")
         if residual not in ("static", "varx"):
@@ -118,7 +118,7 @@ class _Chart:
 
 
 class MEWMA(_Chart):
-    def __init__(self, lam: float = 0.05, tail: str = "training", setpoints: bool = True, residual: str = "static"):
+    def __init__(self, lam: float = 0.05, tail: str = "training", setpoints: bool | tuple[str, ...] = True, residual: str = "static"):
         super().__init__(tail, setpoints, residual)
         self.lam = lam
 
@@ -134,7 +134,7 @@ class MEWMA(_Chart):
 class MCUSUM(_Chart):
     empirical_cov = False
 
-    def __init__(self, k: float = 0.5, tail: str = "training", setpoints: bool = True, residual: str = "static"):
+    def __init__(self, k: float = 0.5, tail: str = "training", setpoints: bool | tuple[str, ...] = True, residual: str = "static"):
         super().__init__(tail, setpoints, residual)
         self.k = k
 

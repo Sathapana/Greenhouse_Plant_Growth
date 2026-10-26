@@ -34,7 +34,8 @@
 | [EXP-2026-10-25-015](#exp-2026-10-25-015) | 2026-10-25 | Method 08 — black-box benchmarks (Isolation Forest, LOF, autoencoder) | completed | White-box better: IF-C 0/7 real faults, PR-AUC 0.20; best benchmark AE-C wins only I4 vs S (+0.08), below E-0.2 there |
 | [EXP-2026-10-25-016](#exp-2026-10-25-016) | 2026-10-25 | Final comparison of all methods; hypotheses H1–H4 | completed | E-0.2 top group in 5/6 categories, calibrated, 7/7, 0.27 notif./day; combinations do not dominate; H1 supported, H2 mostly refuted, H3 split refuted / attribution supported, H4 not supported; D23: E-0.2 recommended |
 | [EXP-2026-10-26-001](#exp-2026-10-26-001) | 2026-10-26 | Data provenance correction — Kaggle mirror, not the 4TU archive | completed | Copy used = Kaggle mirror; MD5 check not applicable; docs corrected; `py7zr` removed |
-| [EXP-2026-10-26-002](#exp-2026-10-26-002) | 2026-10-26 | Literature TODO — Baptista duration classes, Prenger & Ling VPD limits | completed | VPD limits read first-hand (AEX-804-01: < 0.43 / < 0.20 kPa); Baptista full text still inaccessible; VPD < 0.2 kPa windows ⊂ RH > 90 %; H4 unchanged; D24 proposed |
+| [EXP-2026-10-26-002](#exp-2026-10-26-002) | 2026-10-26 | Literature TODO — Baptista duration classes, Prenger & Ling VPD limits | completed | VPD limits read first-hand (AEX-804-01: < 0.43 / < 0.20 kPa); Baptista full text still inaccessible; VPD < 0.2 kPa windows ⊂ RH > 90 %; H4 unchanged; D24 approved |
+| [EXP-2026-10-26-003](#exp-2026-10-26-003) | 2026-10-26 | Set-point leakage check (review issue 1): response test + ablation of S / E-0.2 | completed | 9 of 11 `*_vip` exogenous everywhere; feedback only Automatoes `window_pos_lee_vip`, Digilog `co2_vip`; E-0.2-exo top group in 5/6, 1.08 %, 7/7; leakage ≈ +0.02 on I2; D25 approved |
 
 ---
 
@@ -2400,3 +2401,145 @@ general: Elad et al. 1996, Grange & Hand 1987, …) — an extension source, not
   Fact Sheet AEX-804-01, Ohio State University Extension. Mirror read: http://ecaaser5.ecaa.ntu.edu.tw/class-cea/Greenhouse%20Condensation%20Control%20VPD,%20AEX-804-01.htm
 - Baptista F.J., Bailey B.J., Meneses J.F. (2011, 2012) — see EXP-2026-10-25-003; full text: https://doi.org/10.1016/j.cropro.2011.11.005 (paywalled).
 - Related: EXP-2026-10-25-003 (EDA 07, D16), EXP-2026-10-25-016 (H4).
+
+
+<a id="exp-2026-10-26-003"></a>
+## EXP-2026-10-26-003 — Set-point leakage (review issue 1): are the `*_vip` exogenous or feedback? (next action 17a)
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-003
+status: completed
+tags: [protocol-check, context, set-points, leakage, S, E-0.2]
+related: [EXP-2026-10-25-001, EXP-2026-10-25-011, EXP-2026-10-25-013, EXP-2026-10-25-016]
+protocol: protocol-v1 (unchanged — choosing context columns is a detector setting)
+```
+
+### Objective
+
+S and E-0.2 condition on all 11 realised set-points (`features.SETPOINT_COLS`). If a `*_vip` is computed by the controller from
+the measured climate (feedback), synthetic injections — which change X but not the context — leave it reflecting the true
+climate, inflating detection; in a real sensor fault it would follow the faulty reading and mask the fault. `ReadMe.pdf` p. 7
+lists the `*_vip` as "realized setpoints" without their inputs, so the inputs are established from the data.
+
+**Prior (written in `PROGRESS.md` 17a before testing):** feedback — `dx_vip`, `t_ventlee_vip`, `t_ventwind_vip`,
+`window_pos_lee_vip`; likely feedback — `t_rail_min_vip`, `t_grow_min_vip`; uncertain — `co2_vip`; likely exogenous —
+`t_heat_vip`, `assim_vip`, `scr_enrg_vip`, `scr_blck_vip`.
+
+**Response test (declared before running).** Per compartment and set-point, on **training rows only** (blocked split `train` ∩
+`fit_mask`, D18 — the choice of context columns is a detector setting, so it must not use validation or test data):
+
+- base: vip_t ~ 1 + regime dummies + UTC-hour harmonics + instantaneous weather (`ContextRegression.design`, the context of
+  S without set-points) + own lags vip_{t−1} … vip_{t−6};
+- full: base + X lags x_{t−1} … x_{t−6} (Tair, logit RH, CO₂; 18 columns) — a Granger-type test: does the past climate predict
+  the set-point beyond its own history and the exogenous context?
+- statistic: **out-of-sample partial R²** = 1 − SSR_full / SSR_base, both SSR from leave-one-training-week-out predictions
+  (fitted on the other training weeks). Change from the `PROGRESS.md` sketch ("ΔR² > 0.01"): with own lags the base R² is
+  ≈ 1 for these step-like series, so an absolute ΔR² is capped by 1 − R²_base and would call everything exogenous; the
+  partial R² is the share of the remaining (unexplained) variation that past X explains. Out-of-sample because an in-sample
+  partial R² is ≥ 0 by construction, so "CI excluding 0" would be automatic.
+- 95 % interval: bootstrap over training weeks (B = 2000, seed 0) of the per-week SSR pairs.
+- **Cut-off: feedback if partial R² > 0.01 and the interval's lower bound > 0**; otherwise exogenous. A set-point with no
+  variation in training is exogenous (carries no X information).
+- Exogenous-only context for 17b: per compartment, the set-points classified exogenous there (D17: per-compartment models);
+  sensitivity variant: the set-points exogenous in all six compartments.
+
+**Hypothesis H-17a (falsifiable):** the prior holds — the four "feedback" set-points are feedback in ≥ 4 of 6 compartments and
+the four "likely exogenous" ones are exogenous in ≥ 4 of 6.
+
+**Qualitative check:** Reference real faults where the controller read the faulty value (01-28 19:35, 01-30 19:05, 01-30
+23:40, 01-31 10:30; `humdef_mismatch` events 12-16 and 01-08 excluded — the controller saw other values than logged): which
+set-points change during the event, compared with the same clock window on the day before and after.
+
+**Ablation 17b (declared before running, after the 17a classification).** Variants of S and E-0.2 with the set-point columns
+(i) all 11 (= S, E-0.2 of the final comparison), (ii) **exogenous-only** per compartment (primary), (iii) exogenous in all six
+compartments, (iv) none. Same harness and seeds as EXP-2026-10-25-016; same pooled metrics (calibration with (compartment,
+week) cluster interval, real faults, per-type excess — I1 harness, I2–I5 interior — with a 95 % event-bootstrap interval,
+PR-AUC, notifications/day, attribution). Leakage upper bound = paired per-event difference (i) − (ii) per category with its
+event-bootstrap interval. Top group = interval overlapping the best detector's, among the 15 candidates of the final comparison
+plus the new variants. Decision rule (from `PROGRESS.md` 17b, made operational here): the recommendation switches to the
+exogenous-only E-0.2 in any case; it **"stays in the top group"** if it is in the top group in at least the five categories where
+E-0.2 was (I2, in-band I2, I3, I4, I5), is calibrated (pooled interval contains or lies below 1 %) and detects ≥ 6/7 real
+faults → D23 stands with a note; it **"drops clearly"** if it leaves the top group in ≥ 2 of those five categories or fails
+calibration or real faults → revise the H1 evidence and D23. In between (one category lost) → D23 stands, the lost category
+is named in the note.
+
+### Operations
+
+- `notebooks/00_protocol/04_setpoint_leakage.ipynb` (executed with `jupyter nbconvert --execute`; results cached in
+  `data/processed/setpoint_leakage.pkl`): response test as declared (leave-one-training-week-out SSR from per-week cross-products;
+  columns standardised on the training rows), per-variable partial R² (lags of one X variable added); share of steps with a change
+  and lead/lag correlation of Δvip_t with ΔX_{t+k}, k = −3 … +3 (training rows); real-fault table and figure (Reference).
+- Shared code (`main`): `setpoints=` of the residual detectors and charts also accepts a column tuple (`residual_based.exog`)
+  + `tests/test_detector_residual_based.py::test_setpoint_subset`; 104 tests pass.
+- Ablation: `evaluate` for S and MEWMA λ = 0.2 with `setpoints` = all / per-compartment exogenous / exogenous in all six / `()`,
+  all six compartments, protocol seeds; pooled metrics as in the final comparison, against its 15 cached detectors. Reproduction:
+  the "all" variants equal S and E-0.2 of EXP-2026-10-25-016 (PR-AUC identical).
+
+### Results
+
+**17a — classification** (partial R², 95 % week-bootstrap interval; 11 of 66 pairs constant in training):
+
+| Set-point | Prior | feedback / exogenous / constant (of 6) | Largest partial R² |
+|---|---|---|---|
+| `t_heat_vip` | likely exogenous | 0 / 6 / 0 | 0.004 (TheAutomators) |
+| `t_ventlee_vip`, `t_ventwind_vip` | feedback | 0 / 6 / 0 | 0.011 (TheAutomators, −0.002–0.025) |
+| `t_rail_min_vip` | likely feedback | 0 / 4 / 2 | 0.009 (Reference, −0.008–0.016) |
+| `t_grow_min_vip` | likely feedback | 0 / 4 / 2 | 0.001 |
+| `co2_vip` | uncertain | **1** / 5 / 0 | **0.018 (Digilog, 0.011–0.029)** — Tair 0.011, CO₂ 0.005 |
+| `dx_vip` | feedback | 0 / 4 / 2 | ≤ 0 |
+| `assim_vip` | likely exogenous | 0 / 6 / 0 | 0.016 (Digilog, −0.056–0.082) |
+| `scr_enrg_vip` | likely exogenous | 0 / 4 / 2 | 0.003 |
+| `scr_blck_vip` | likely exogenous | 0 / 5 / 1 | 0.002 |
+| `window_pos_lee_vip` | feedback | **1** / 3 / 2 | **0.042 (Automatoes, 0.025–0.059)** — Tair 0.032, RH 0.012 |
+
+- **H-17a refuted** for every "feedback" / "likely feedback" set-point (feedback in ≤ 1 of 6 compartments); the "likely exogenous"
+  part holds. Feedback cells: Automatoes `window_pos_lee_vip`, Digilog `co2_vip`.
+- Descriptive: Δvip mostly peaks with or before the climate change (lag 0 … +3; a few weak negative-lag peaks, |r| ≤ 0.17);
+  Automatoes window position: Tair r 0.12 at k = −2, −0.19 at k = +1 (rises before, falls after). Set-points change in 0–49 % of
+  training steps (heating / vent temperatures most often).
+- **Real faults (Reference, 4 events):** heating pipes and vents reacted to the faulty readings (PipeGrow 0 → 51 °C during the
+  01-30 dropout); every set-point changed by exactly the same amount as in the same clock window on the day before and after.
+
+**17b — ablation** (pooled; interval = cluster bootstrap for calibration, event bootstrap for detection; ★ = top group):
+
+| Variant | test % (CI) | notif./day | real faults | I1 | I2 | in-band I2 | I3 | I4 | I5 |
+|---|---|---|---|---|---|---|---|---|---|
+| S-all (= S) | 1.23 (0.74–1.76) | 1.34 | 7 | 0.85 | 0.42 ★ | 0.33 ★ | 0.15 | 0.38 | 0.51 ★ |
+| S-exo | 1.24 (0.74–1.78) | 1.34 | 7 | 0.85 | 0.39 ★ | 0.30 ★ | 0.14 | 0.36 | 0.51 ★ |
+| S-exo6 | 1.44 (0.83–2.08) | 1.31 | 7 | 0.82 | 0.33 ★ | 0.24 ★ | 0.15 | 0.37 | 0.48 ★ |
+| S-none | 0.84 (0.38–1.40) | 0.99 | 7 | 0.83 | 0.26 | 0.17 | 0.10 | 0.47 | 0.17 |
+| E-0.2-all (= E-0.2) | 1.07 (0.48–1.76) | 0.27 | 7 | 0.42 | 0.41 ★ | 0.34 ★ | 0.24 ★ | 0.64 ★ | 0.50 ★ |
+| **E-0.2-exo** | **1.08 (0.48–1.79)** | **0.27** | **7** | 0.41 | 0.39 ★ | 0.32 ★ | 0.23 ★ | 0.64 ★ | 0.49 ★ |
+| E-0.2-exo6 | 1.62 (0.78–2.54) | 0.37 | 7 | 0.39 | 0.29 | 0.23 | 0.20 ★ | 0.62 ★ | 0.48 ★ |
+| E-0.2-none | 0.83 (0.19–1.66) | 0.32 | 7 | 0.25 | 0.20 | 0.14 | 0.12 | 0.63 ★ | 0.19 |
+
+Paired leakage upper bound, all − exo: S I2 +0.021 (0.008–0.034), in-band I2 +0.025 (0.011–0.045), other types ≈ 0;
+E-0.2 I2 +0.019 (0.008–0.032), in-band I2 +0.025 (0.011–0.042), I3 +0.006 (0.000–0.015), others ≈ 0. Total set-point
+contribution, all − none: I2 +0.16 / +0.20, I5 +0.33 / +0.31 (S / E-0.2), I3 +0.04 / +0.12; S I4 −0.10 (set-points hurt S on drifts).
+
+**Decision rule:** E-0.2-exo is in the top group in all five categories where E-0.2 was, calibrated, 7/7 → **"stays in the
+top group"**. H1 unchanged: in-band I2 excess E-0.2-exo 0.32 (0.26–0.37), S-exo 0.30 vs G −0.04.
+
+### Interpretation
+
+- The `*_vip` are realised set-point *curves* (schedules and ramps, partly weather-driven); the controller's feedback goes to the
+  actuators, which D6/D13 already keep out of the context. The review's concern was right in kind but small in size: two
+  feedback cells, worth ≈ +0.02 on correlation breaks.
+- Dropping a set-point everywhere because it is feedback in one compartment (exo6) throws away exogenous information and costs
+  more than the leakage — consistent with per-compartment models (D17).
+- Limits: the response test is weak against a purely contemporaneous feedback (own lags carry it); the event check covers
+  Reference only; the classification uses one season.
+
+### Status & Summary
+
+- **Completed.** 9 of 11 set-points are exogenous everywhere; `window_pos_lee_vip` (Automatoes) and `co2_vip` (Digilog) are feedback.
+  E-0.2 with exogenous-only set-points stays in the top group on five of six categories; the leakage gain was ≈ +0.02 on I2.
+- **D25** (approved 2026-10-26): the recommendation becomes E-0.2-exo (D23 stands with a note); S-exo replaces S in the robustness shortlist
+  (next action 18); 17c (closed-loop injection) not run — the exogenous-only detectors have no feedback set-point to perturb.
+
+### References
+
+- `notebooks/00_protocol/04_setpoint_leakage.ipynb`, `src/greenhouse_ad/detectors/residual_based.py` (`exog`)
+- Related: EXP-2026-10-25-001 (actuators react within the step, D13), EXP-2026-10-25-011 (set-points in the context),
+  EXP-2026-10-25-013 (S), EXP-2026-10-25-016 (final comparison, D23).

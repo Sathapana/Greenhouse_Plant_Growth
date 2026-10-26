@@ -35,9 +35,12 @@ P_CANDIDATES: tuple[int, ...] = (1, 2, 3, 6, 12)
 LN10 = np.log(10)
 
 
-def exog(context: pd.DataFrame, setpoints: bool = True) -> pd.DataFrame:
+def exog(context: pd.DataFrame, setpoints: bool | tuple[str, ...] = True) -> pd.DataFrame:
+    """Context design + set-points: ``True`` = all ``SETPOINT_COLS``, ``False`` / ``()`` = none, a tuple = those columns
+    (e.g. the exogenous-only set of the leakage check, EXP-2026-10-26-003)."""
     F = ContextRegression.design(context)
-    return pd.concat([F, context[list(SETPOINT_COLS)]], axis=1) if setpoints else F
+    cols = list(SETPOINT_COLS) if setpoints is True else list(setpoints or ())
+    return pd.concat([F, context[cols]], axis=1) if cols else F
 
 
 def lags(X: pd.DataFrame, p: int) -> pd.DataFrame:
@@ -93,7 +96,7 @@ def _pred(A: np.ndarray, coef: np.ndarray) -> np.ndarray:
 
 
 class StaticResidual(_ResidualDetector):
-    def __init__(self, tail: str = "empirical", setpoints: bool = True):
+    def __init__(self, tail: str = "empirical", setpoints: bool | tuple[str, ...] = True):
         self._init_tail(tail)
         self.setpoints = setpoints
 
@@ -111,7 +114,7 @@ class StaticResidual(_ResidualDetector):
 
 
 class VARX(_ResidualDetector):
-    def __init__(self, p: int | None = None, tail: str = "empirical", setpoints: bool = True,
+    def __init__(self, p: int | None = None, tail: str = "empirical", setpoints: bool | tuple[str, ...] = True,
                  candidates: tuple[int, ...] = P_CANDIDATES):
         self._init_tail(tail)
         self.p_fixed, self.setpoints, self.candidates = p, setpoints, candidates
@@ -147,7 +150,7 @@ class VARX(_ResidualDetector):
 
 
 class KalmanLevel(_ResidualDetector):
-    def __init__(self, tail: str = "empirical", setpoints: bool = True):
+    def __init__(self, tail: str = "empirical", setpoints: bool | tuple[str, ...] = True):
         self._init_tail(tail)
         self.setpoints = setpoints
 

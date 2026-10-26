@@ -75,3 +75,17 @@ def test_nan_and_gaps():
     Xn.iloc[500] = np.nan
     s = det.score(Xn, C)
     assert s.iloc[500:503].isna().all() and s.iloc[503:].notna().all()        # the row and the 2 rows that need it as a lag
+
+
+def test_setpoint_subset():
+    """``setpoints`` takes a column subset: True = all, () = none (= False), a tuple = only those columns."""
+    from greenhouse_ad.detectors.residual_based import exog
+    X, C = make(2000, 5)
+    C["co2_vip"] = np.random.default_rng(1).normal(size=len(C))
+    n_base = exog(C, False).shape[1]
+    assert exog(C, True).shape[1] == n_base + len(SETPOINT_COLS)
+    assert exog(C, ()).shape[1] == n_base
+    assert list(exog(C, ("co2_vip",)).columns[n_base:]) == ["co2_vip"]
+    full = StaticResidual(setpoints=True).fit(X, C)
+    same = StaticResidual(setpoints=tuple(SETPOINT_COLS)).fit(X, C)
+    np.testing.assert_allclose(full.score(X, C), same.score(X, C))

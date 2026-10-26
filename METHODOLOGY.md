@@ -61,6 +61,10 @@ Relative humidity enters X as `logit(Rhair/100)` (bounded at 100 %, strongly lef
 Built by `features.monitored` (X), `features.fit_mask` (rows to fit on) and `features.context` (C: `sun`, `lamps`,
 `regime` per D13, `clock_hour` on the climate computer's clock, actuators, computed light + QC flag, set-points, weather).
 `features.diurnal` gives the UTC-hour harmonics (sin/cos, 1st–2nd) for conditional methods (D21; shared helper, not a protocol change).
+Context columns must be exogenous — not computed by the controller from X. Actuators react to X within the step (D13) and are not
+used by the residual models; of the realised set-points, `window_pos_lee_vip` (Automatoes) and `co2_vip` (Digilog) are feedback
+and are dropped in those compartments (`setpoints=` column tuple; D25, EXP-2026-10-26-003). Choosing context columns is a
+detector setting, made on training rows only.
 
 ### 2.2 Data splits
 
