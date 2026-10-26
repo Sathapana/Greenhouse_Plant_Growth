@@ -37,6 +37,7 @@
 | [EXP-2026-10-26-002](#exp-2026-10-26-002) | 2026-10-26 | Literature TODO — Baptista duration classes, Prenger & Ling VPD limits | completed | VPD limits read first-hand (AEX-804-01: < 0.43 / < 0.20 kPa); Baptista full text still inaccessible; VPD < 0.2 kPa windows ⊂ RH > 90 %; H4 unchanged; D24 approved |
 | [EXP-2026-10-26-003](#exp-2026-10-26-003) | 2026-10-26 | Set-point leakage check (review issue 1): response test + ablation of S / E-0.2 | completed | 9 of 11 `*_vip` exogenous everywhere; feedback only Automatoes `window_pos_lee_vip`, Digilog `co2_vip`; E-0.2-exo top group in 5/6, 1.08 %, 7/7; leakage ≈ +0.02 on I2; D25 approved |
 | [EXP-2026-10-26-004](#exp-2026-10-26-004) | 2026-10-26 | Robustness runs: chronological split and cross-compartment transfer (7 detectors) | completed | Chronological: all miscalibrated (E-0.2-exo 40.6 %, V-exo 7.3 % at α = 1 %); H5 refuted for the state models (2/8 pairs, V-exo only); transfer: context models 11–37 % off-diagonal vs G/M 1.6–2.5 %; H6 partly (V-exo, Rc); D26 approved |
+| [EXP-2026-10-26-005](#exp-2026-10-26-005) | 2026-10-26 | Selection stability of the recommended detector (bootstrap of rule R) | completed | Rule R reproduces D23; selects E-0.2 in 98.2 % (15 candidates) and E-0.2-exo in 98.0 % of 2000 paired replicates; H-19b supported; 19c kept as a perspective (D27) |
 
 ---
 
@@ -2651,3 +2652,84 @@ E-0.2-exo neither.
 - `reports/robustness/RESULTS.md`, `notebooks/10_robustness/`, `src/greenhouse_ad/evaluate.py`
 - Related: EXP-2026-10-24-004 (EDA 03: chronological split 2–27 %), EXP-2026-10-25-004 (EDA 08: borrowed models 0.07–28 %),
   EXP-2026-10-25-016, EXP-2026-10-26-003.
+
+
+<a id="exp-2026-10-26-005"></a>
+## EXP-2026-10-26-005 — Selection stability of the recommended detector (review issue 2, next action 19b)
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-005
+status: completed
+tags: [selection, bootstrap, D23, D25, winner's-curse]
+related: [EXP-2026-10-25-016, EXP-2026-10-26-003]
+protocol: protocol-v1 (re-analysis of cached results; no new fits)
+```
+
+### Objective
+
+E-0.2 (D23) was selected after seeing the test results of 15 candidates; the declared primary of method 07 was E (λ = 0.05).
+Validation could not be used for selection (wind-down, D15). Question: would the same selection rule pick the same detector if
+the test data had come out differently? (19c — a confirmatory test on unseen data — is kept as a perspective, user decision
+2026-10-26.)
+
+**Selection rule R (the rule D23 applied, written down before resampling):**
+1. *Eligible*: the pooled test false-alarm rate's 95 % interval contains or lies below α = 1 % (lower bound ≤ 1 %), and ≥ 6 of the
+   7 real faults are detected.
+2. *Top group* per category (I1 harness excess; I2, in-band I2, I3, I4, I5 interior excess): every candidate whose 95 % interval
+   upper bound ≥ the best candidate's lower bound — computed over **all** candidates, eligible or not (as in the final comparison).
+3. *Select* the eligible candidate in the most top groups; ties → fewer notifications per day (point estimate).
+
+**Bootstrap.** B = 2000 replicates, seed 0, each resampling with replacement — paired across detectors — (a) the (compartment,
+week) clusters of the clean test rows, (b) the injected events within each category (same events for every detector: same
+injections), (c) the 7 real-fault events. Inside a replicate the intervals of steps 1–2 use the normal approximation (mean ±
+1.96 se; cluster-ratio se for the rate) instead of a nested bootstrap; checked first on the original data against the percentile
+intervals of the final comparison (same eligibility and top groups expected).
+
+**Candidate sets.** (A) the 15 candidates of the final comparison (the set D23 was chosen from); (B) the same with S, E-0.2
+replaced by S-exo, E-0.2-exo (D25; K-SE unchanged).
+
+**Hypothesis H-19b (falsifiable):** the selection is **stable** — E-0.2 (set A) and E-0.2-exo (set B) are selected in ≥ 70 % of
+replicates. **Unstable** if < 50 %; in between, moderately stable. Prediction: stable — E-0.2 led with 5 top groups against 3
+(S, K-SE), and E (λ = 0.05) is ineligible (4/7 real faults).
+
+### Operations
+
+- `notebooks/09_final-comparison/02_selection_stability.ipynb`: paired matrices from the caches — alarm sums per (compartment,
+  week) cluster of the clean test rows (24 clusters), the 7 real faults, per-event excess per type (I1 480, I2 474, I3 480,
+  I4 321, I5 162 events with a valid measure, identical for all 17 detectors); rule R on the original data, normal-approximation
+  check, 2000 replicates for sets A and B.
+
+### Results
+
+- **Original data:** rule R selects E-0.2 (set A) and E-0.2-exo (set B): eligible, 5 top groups; S and K-SE 3, E 2 (ineligible,
+  4/7), V / Ra / K-VE / K-SVE 1. Normal-approximation top groups = percentile top groups in all six categories.
+- **Bootstrap (B = 2000):**
+
+| Selected | set A | set B |
+|---|---|---|
+| E-0.2 / E-0.2-exo | **98.2 %** | **98.0 %** |
+| K-SE | 1.5 % | 1.6 % |
+| V | 0.2 % | 0.2 % |
+
+  E-0.2 in 5 top groups in every replicate (5–95 %: 5–5); eligible in 98.3 % — its losses come from resampled real faults
+  (< 6/7), not from detection. S / K-SE median 3 top groups (5–95 %: 3–4 / 1–4); E eligible in 10.8 %.
+- **H-19b supported:** stable (≥ 70 %) for both sets.
+
+### Interpretation
+
+- The choice of E-0.2 among the 15 candidates is robust to which test weeks, events and real faults were drawn: no competitor
+  comes close to its five top groups. The selection-on-test concern is therefore about the *levels* reported for E-0.2 (winner's
+  curse), not about the *choice* within this data set.
+- What remains untested is the choice on unseen data (19c, a perspective, D27).
+
+### Status & Summary
+
+- **Completed.** Selection stable: 98.2 % (E-0.2) / 98.0 % (E-0.2-exo). 19a done alongside (selection stated in D23,
+  `reports/final-comparison/RESULTS.md`, `PROJECT.md` §11.2). 19c kept as a perspective by user decision (D27).
+
+### References
+
+- `notebooks/09_final-comparison/02_selection_stability.ipynb`; caches `data/processed/final_comparison.pkl`,
+  `data/processed/setpoint_leakage.pkl`
+- Related: EXP-2026-10-25-016 (final comparison, D23), EXP-2026-10-26-003 (D25).

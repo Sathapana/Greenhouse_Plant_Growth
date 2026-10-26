@@ -103,6 +103,11 @@ alternative when isolated spikes matter more than stuck sensors and drifts.
 Alternatives: S alone (best ranking, ≈ 5× the notifications, weak on persistent faults); no single recommendation (report only the
 trade-off table).
 
+**How E-0.2 was chosen (stated 2026-10-26, review issue 2).** The declared primary of method 07 was E (λ = 0.05). E-0.2 was
+selected here, after seeing the test results of all 15 candidates — validation could not serve for selection because the
+wind-down block distorts it (D15). Its test numbers are therefore optimistic (selected as the best of 15 on the same data);
+how often the same rule would pick it again under resampling: EXP-2026-10-26-005.
+
 **Note — D25 (2026-10-26, set-point leakage check, EXP-2026-10-26-003).** Two of the set-points are controller feedback in one
 compartment each (Automatoes `window_pos_lee_vip`, Digilog `co2_vip`); the recommended detector is therefore **E-0.2-exo**, which
 conditions only on the set-points exogenous in its compartment. It stays in the top group in the same five categories — 1.08 %

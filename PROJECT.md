@@ -1,6 +1,7 @@
 # Multivariate Anomaly Detection for Greenhouse Micro-Climates
 
-> **Status:** v0.3 (2026-10-25, after the final comparison — hypotheses answered, §11; data provenance corrected 2026-10-26, §4.1) · v0.2 2026-10-24 (revised after EDA step 1)
+> **Status:** v0.4 (2026-10-26, after the post-review checks — set-point leakage, robustness runs, selection stability; H5/H6
+> added, §11 revised) · v0.3 2026-10-25 (after the final comparison) · v0.2 2026-10-24 (revised after EDA step 1)
 > Companion documents: [`METHODOLOGY.md`](METHODOLOGY.md) (how) · [`PROGRESS.md`](PROGRESS.md) (where we are)
 
 ---
@@ -35,14 +36,17 @@ Given multivariate climate and actuator time series from greenhouse compartments
 
 ## 3. Hypotheses
 
-Stated in v0.1/v0.2 and kept unchanged; verdicts added in v0.3 — evidence in §11 and `reports/final-comparison/RESULTS.md`.
+H1–H4 stated in v0.1/v0.2 and kept unchanged; verdicts added in v0.3 — evidence in §11 and `reports/final-comparison/RESULTS.md`.
+H5–H6 added in v0.4 for the robustness runs promised in `METHODOLOGY.md` §2.2, declared before running (EXP-2026-10-26-004).
 
-| ID | Hypothesis | Test | Verdict (v0.3) |
+| ID | Hypothesis | Test | Verdict |
 |----|------------|------|----------------|
 | **H1** | Correlation-breaking anomalies (marginals within normal range, joint structure broken) are missed by univariate thresholds and detected by multivariate methods. | Synthetic injection; recall per anomaly type, univariate baseline vs multivariate methods. | **Supported** |
 | **H2** | A single global Mahalanobis model is **miscalibrated** on greenhouse data, because "normal" consists of several regimes (lamps on/off, day/night) and samples are autocorrelated. Regime-conditioning and residual-based scoring restore calibration. | Empirical vs nominal false-alarm rate on clean data; Q–Q plot of D² against χ²ₚ. | **Mostly refuted, reframed** |
 | **H3** | Splitting the score into an in-model part (Hotelling T²) and an off-model part (SPE) separates "extreme but consistent" states from "broken relationship" states, and contribution analysis identifies the faulty variable. | Injected faults with known origin; attribution accuracy. | **Split refuted; attribution supported** |
 | **H4** *(exploratory)* | Periods flagged as anomalous overlap with physics-based disease-risk windows (sustained low vapour-pressure deficit, air close to dew point). | Overlap statistics between alarms and risk windows. No disease labels exist — this is association, not validation. | **Not supported** |
+| **H5** *(v0.4)* | Context-conditioned models degrade less than global ones when trained on the past and tested on the following weeks, because set-points and weather absorb the seasonal change. | Chronological split; paired difference of test false-alarm rates, global − context. | **Refuted for the state models** (only the VARX innovation degrades less) |
+| **H6** *(v0.4, open)* | Context-conditioned models transfer better between compartments than global ones. | Fit on A, evaluate on B (6 × 6); calibration distance and detection excess off the diagonal. | **Partly supported** — not for the recommended detector |
 
 ## 4. Data
 
@@ -144,7 +148,7 @@ All eight branches are evaluated and merged into `main` (PRs #1–#8); one-line 
 |------|------------|
 | Actual variables differ from expectations | EDA step 1 is a hard gate; this document is revised afterwards. |
 | Injected anomalies are too easy / unrealistic | Correlation-break injection preserves marginals by construction; magnitudes calibrated on observed variability. |
-| Results specific to one compartment's control strategy | Cross-compartment experiment. |
+| Results specific to one compartment's control strategy | Cross-compartment experiment — run 2026-10-26: context models are strategy-specific (D26). |
 | Temporal leakage between train and test | Blocked 7-day split with a 1-day gap buffer (D10, D12); a chronological split as a robustness run. |
 
 ## 10. Glossary
@@ -172,26 +176,41 @@ All eight branches are evaluated and merged into `main` (PRs #1–#8); one-line 
 | **ARL₀** | In-control average run length — mean time between false-alarm episodes |
 | **Interior excess** | Share of injected events with an alarm away from their edges, minus the same share on clean data (D22) |
 
-## 11. Outcome (v0.3, 2026-10-25)
+## 11. Outcome (v0.3 2026-10-25, revised v0.4 2026-10-26)
 
-Final comparison of 15 detectors under `protocol-v1` (`reports/final-comparison/RESULTS.md`, EXP-2026-10-25-016).
+Final comparison of 15 detectors under `protocol-v1` (`reports/final-comparison/RESULTS.md`, EXP-2026-10-25-016), followed by the
+post-review checks of 2026-10-26: set-point leakage (EXP-2026-10-26-003, D25), robustness runs (EXP-2026-10-26-004,
+`reports/robustness/RESULTS.md`, D26) and selection stability (EXP-2026-10-26-005).
 
 ### 11.1 Hypotheses
 
 | | Verdict | Evidence |
 |---|---------|----------|
-| **H1** | **Supported.** Multivariate models detect correlation breaks whose values stay inside the marginal bands; univariate bands do not. | Interior excess on in-band I2 breaks: univariate −0.04 (95 % CI −0.06 – −0.02), global Mahalanobis 0.08 (0.04–0.13), context regression 0.17, static residual with set-points 0.33, MEWMA λ = 0.2 0.34. |
+| **H1** | **Supported.** Multivariate models detect correlation breaks whose values stay inside the marginal bands; univariate bands do not. | Interior excess on in-band I2 breaks: univariate −0.04 (95 % CI −0.06 – −0.02), global Mahalanobis 0.08 (0.04–0.13), context regression 0.17, static residual with set-points 0.33, MEWMA λ = 0.2 0.34; with exogenous set-points only (D25) 0.30 / 0.32. |
 | **H2** | **Mostly refuted, reframed.** The global model is calibrated under the blocked split; conditioning on regime labels alone *breaks* calibration; conditioning on continuous context (diurnal, weather, set-points) with an empirical tail is calibrated. χ² limits fail through heavy tails, not autocorrelation. The real calibration risk is temporal: strategy changes (end-of-season wind-down, D15; a CO₂ trial, D20). | Global Mahalanobis 0.51 % (0.22–0.90) at α = 1 %; per-regime Gaussian 1.91 % (1.16–2.76); context residuals 0.84–1.23 %; whitened VARX innovations under χ² 4.6 % (methods 02, 05, 06). |
 | **H3** | **Split refuted; attribution supported.** At p = 3 without low-dimensional structure, T² and SPE do not separate anomaly types; reconstruction-based contributions identify the injected variable reliably. | SPE dominates spikes and drifts as often as breaks (method 04); RBC top-1 attribution 0.86–0.91 for the Mahalanobis, residual and chart models. |
-| **H4** | **Not supported** (exploratory). Alarms are not more frequent in disease-risk windows; humid nights are normal operation, and context models do not flag them. | Alarm-rate ratio inside / outside D16 windows ≤ 1.30 for all detectors, no interval above 1 (4-h windows). |
+| **H4** | **Not supported** (exploratory). Alarms are not more frequent in disease-risk windows; humid nights are normal operation, and context models do not flag them. | Alarm-rate ratio inside / outside D16 windows ≤ 1.30 for all detectors, no interval above 1 (4-h windows); same with the secondary VPD < 0.2 kPa windows (D24): ≤ 1.31. |
+| **H5** | **Refuted for the state models.** Trained on 30 Dec – 23 Mar and tested on 26 Apr – 29 May, every detector is miscalibrated; the context models alarm *more* than the global ones. Only the one-step VARX innovation degrades less (2 of 8 pairs). | Test false-alarm rate at α = 1 %: univariate 23.6 %, Mahalanobis 33.9 %, context regression 36.0 %, static residual 30.5 %, MEWMA λ = 0.2 40.6 %, VARX 7.3 %; 6.8–35.9 % without the wind-down block. |
+| **H6** | **Partly supported, not for the recommended detector.** Fitted on another compartment, the global models and the VARX innovation stay near 1–2.5 %; the static residual and MEWMA alarm at 32–37 % (median); the context regression keeps the most detection. | Median off-diagonal false-alarm rate: univariate 1.6 %, Mahalanobis 2.5 %, VARX 1.5 %, context regression 10.9 %, static residual 32 %, MEWMA 37 %; detection excess context regression 0.23 vs 0.18–0.21. |
 
-### 11.2 Recommended detector (D23)
+### 11.2 Recommended detector (D23, D25, D26)
 
-**MEWMA (λ = 0.2) on the static context residual** — X minus a linear prediction from regime, UTC-hour harmonics, instantaneous
-weather and climate set-points; chart covariance and threshold from the training rows. It is in the top group for five of six
-anomaly categories (all but isolated spikes), calibrated (1.07 %, 0.48–1.76 at α = 1 %), detects all 7 real faults, sends about
-two notifications a week, and explains each alarm per variable (RBC, top-1 0.91). Alternative when isolated spikes matter more
-than stuck sensors and drifts: its Bonferroni combination with the static residual (K-SE).
+**MEWMA (λ = 0.2) on the static context residual, with exogenous set-points only (E-0.2-exo)** — X minus a linear prediction
+from regime, UTC-hour harmonics, instantaneous weather and the climate set-points that are schedules in that compartment (two
+feedback set-points dropped: Automatoes' minimum window position, Digilog's CO₂ set-point, D25); chart covariance and threshold
+from the training rows. Top group in five of six anomaly categories (all but isolated spikes), calibrated (1.08 %, 0.48–1.79 at
+α = 1 %), all 7 real faults, about two notifications a week, alarms explained per variable (RBC).
+
+- **How it was chosen.** The declared primary of method 07 was λ = 0.05; λ = 0.2 was selected after seeing the test results of
+  15 candidates, because validation could not serve for selection (wind-down, D15). Its reported numbers are therefore
+  optimistic. The choice itself is stable: the selection rule, re-applied to 2000 resamples of test weeks, events and real faults,
+  picks it in 98 % (EXP-2026-10-26-005).
+- **Scope (D26).** The ranking holds for detectors fitted per compartment on data representative of the period they monitor
+  (the blocked split measures interpolation within the season). Trained on earlier weeks or another compartment, this detector is
+  the least robust of the shortlist; in deployment it must be refitted as season and strategy move. The one-step VARX innovation
+  is the drift- and transfer-robust change detector, but it is blind to stuck sensors and drifts.
+- **Alternative** when isolated spikes matter more than stuck sensors and drifts: the Bonferroni combination with the static
+  residual (K-SE; evaluated with all set-points; the exogenous-only version is not yet evaluated).
 
 ### 11.3 What the project learned
 
@@ -203,9 +222,31 @@ than stuck sensors and drifts: its Bonferroni combination with the static residu
    persistence; an evaluation must be able to tell them apart (interior check, D22).
 4. **White-box was not a handicap.** The best black-box benchmark (autoencoder) is below the context-residual models on every
    anomaly type.
+5. **Check every context column for feedback.** Realised set-points are mostly schedules, but two were computed from the climate;
+   a feedback column leaks the true climate into synthetic tests and would follow a faulty sensor in a real one (D25).
+6. **Interpolation is not extrapolation.** The models that win within the season are the most specific to it: narrow residuals
+   leave their range fastest when the season or the grower's strategy changes (H5, H6). Detectors are to be refitted, and an
+   evaluation should report both regimes.
 
 ### 11.4 Limits and open points
 
 - One season, one crop, six compartments; anomalies mostly synthetic (D19); 7 real faults, all in one compartment.
 - H4 rests on a proxy duration (D16) and has no disease labels.
 - Open: Baptista et al. RH-duration classes (paywalled full text) — the 4 h of D16 stays a proxy; VPD limits read in an extension fact sheet only (D24, EXP-2026-10-26-002).
+- The recommended detector was selected on the test data; its levels are optimistic, and no unseen data set has confirmed it
+  (§11.5).
+- The feedback test of the set-points is weak against a purely contemporaneous feedback, and the real-fault check covers one
+  compartment (D25).
+- Robustness: no refitting variant was run; the chronological test period is also the period of the largest strategy changes.
+
+### 11.5 Perspectives
+
+- **Confirmatory test on unseen data** (D27 — kept as a perspective): before downloading, freeze detector (E-0.2-exo), λ, α, context
+  columns, fitting and cleaning rules and the allowed adaptations (column mapping, time-zone handling) in a tag `confirm-v1`, with
+  written *relative* predictions (calibration interval around 1 %; E-0.2-exo above the global Mahalanobis model on in-band
+  correlation breaks); evaluate once. Candidate: Autonomous Greenhouse Challenge 1st edition (2018, cucumber, same Bleiswijk
+  facility, six compartments incl. a growers' reference, CC0; column names to verify); alternatives: 4th edition (2024, dwarf
+  tomato; licence not stated) and 3rd edition (2021–22, lettuce). A miss may reflect domain shift (crop, season), not overfitting.
+- **Refitting schedule** — a weekly (or rolling-window) refit under the chronological split, to measure how much of the drift
+  refitting removes (a method choice; optional in the robustness plan, not run).
+- **Literature** — Baptista et al.'s RH-duration classes (library access) to replace the proxy duration of the risk windows.

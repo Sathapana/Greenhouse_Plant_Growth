@@ -49,7 +49,9 @@ No linter or formatter is configured.
   `src/greenhouse_ad/detectors/base.py` holds the `Detector` protocol; each method branch adds one module there;
   `detectors/combined.py` (Bonferroni max of −log10 p detectors) was added on `main` for the final comparison
   (`notebooks/09_final-comparison/`, `reports/final-comparison/`).
-  Protocol checks (not EDA, not method results) live in `notebooks/00_protocol/`.
+  Protocol checks (not EDA, not method results) live in `notebooks/00_protocol/`. Robustness runs (§2.2, outside the main
+  protocol: `evaluate.load(split="chronological")`, `evaluate(..., fitted=det)` for fit-on-A / evaluate-on-B) live in
+  `notebooks/10_robustness/` (`reports/robustness/`). Set-point context: use `features.exogenous_setpoints(compartment)` (D25).
 - Every detector implements the `Detector` protocol in `METHODOLOGY.md` §2.1: `fit`, `score` (higher = more
   anomalous, same index as X), `threshold(alpha)`, and a mandatory `explain` (per-variable contributions).
   `X` = monitored climate variables, `context` = conditioning variables.
