@@ -9,7 +9,9 @@ monitored variables.
 
 Risk window (D16, EDA 07): RH > 90 % (sourced: Baptista et al. 2011, 2012; NC State Extension) sustained ≥ 4 h — the
 duration is a labelled proxy (lower bound of the 4–6 h free-water infection period), always reported with the
-``RISK_SENSITIVITY`` durations. VPD limits are not used until a primary source is verified.
+``RISK_SENSITIVITY`` durations. Secondary window (D24): VPD < 0.20 kPa sustained ≥ 4 h (Prenger & Ling, OSU Extension
+AEX-804-01: "disease infection is most damaging below 0.20 kPa"; an extension source that names no studies) — on these data a
+stricter subset of the RH window (EXP-2026-10-26-002). Their 0.43 kPa limit is not used: it holds on 54–64 % of all rows.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ R_V = 461.5           # J/(kg·K), specific gas constant of water vapour
 RISK_RH = 90.0                                            # %, D16 (sourced)
 RISK_MIN_DURATION = pd.Timedelta(hours=4)                 # D16 (proxy, see module docstring)
 RISK_SENSITIVITY = tuple(pd.Timedelta(hours=h) for h in (1, 2, 6))
+RISK_VPD = 0.20                                           # kPa, D24 (secondary window; Prenger & Ling AEX-804-01)
 
 
 def saturation_vapour_pressure(t_air):
@@ -73,3 +76,11 @@ def humid_runs(condition: pd.Series, min_duration: pd.Timedelta) -> tuple[pd.Ser
 def risk_windows(rh: pd.Series, min_duration: pd.Timedelta = RISK_MIN_DURATION) -> tuple[pd.Series, pd.DataFrame]:
     """D16 risk windows: runs of ``rh > RISK_RH`` lasting ≥ ``min_duration``. Pass RH with flagged rows set to NaN."""
     return humid_runs((rh > RISK_RH).astype("boolean").mask(rh.isna()), min_duration)
+
+
+def vpd_risk_windows(t_air: pd.Series, rh: pd.Series,
+                     min_duration: pd.Timedelta = RISK_MIN_DURATION) -> tuple[pd.Series, pd.DataFrame]:
+    """D24 secondary risk windows: runs of VPD < ``RISK_VPD`` lasting ≥ ``min_duration``. Pass Tair and RH with flagged rows
+    set to NaN (a missing value breaks a run)."""
+    v = vapour_pressure_deficit(t_air, rh)
+    return humid_runs((v < RISK_VPD).astype("boolean").mask(v.isna()), min_duration)

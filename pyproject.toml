@@ -18,7 +18,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "py7zr",         # extract the .7z archive from Python (Windows-friendly)
     "matplotlib",
     "seaborn",
     "jupyterlab",

@@ -58,8 +58,57 @@
     D23 approved 2026-10-25: E-0.2 recommended, K-SE as the spike-sensitive alternative.
 14. ~~`PROJECT.md` v0.3~~ → 2026-10-25: verdict column for H1–H4, branch outcomes, updated facts (D6/D8/D9/D10/D12/D14/D16/D22),
     §11 Outcome with the D23 recommendation.
-15. Literature TODO: full text of Baptista et al. 2012 (duration classes) and Prenger & Ling AEX-800 (VPD limits).
-16. Ask the user to keep the `.7z` to verify the MD5 (still open from step 1).
+15. ~~Literature TODO~~ → 2026-10-26 (EXP-2026-10-26-002): Prenger & Ling VPD limits read first-hand (AEX-804-01: < 0.43 /
+    < 0.20 kPa; an extension fact sheet that names no studies); Baptista et al. duration classes still inaccessible (repository
+    PDFs = first page only; needs the publisher full text). VPD < 0.2 kPa windows are a stricter subset of D16; H4 unchanged.
+    **D24 approved** 2026-10-26 (VPD < 0.2 kPa ≥ 4 h as a secondary H4 window): `physics.RISK_VPD`, `physics.vpd_risk_windows`.
+16. **Post-review fixes (review 2026-10-26) — order 17 → 18 → 19**: 17 can change the recommended detector; the confirmation
+    in 19c needs the final choice frozen. Each step gets a lab-book entry with a falsifiable hypothesis declared before running;
+    decisions are logged as D24…; everything stays under `protocol-v1` except 17c (supplementary metric, like D22). Close with
+    `PROJECT.md` v0.4 (§11, limits §11.4).
+17. **Set-point leakage check (review issue 1).** S and E-0.2 condition on the 11 `*_vip` (`features.SETPOINT_COLS`), including
+    `window_pos_lee_vip` and the vent set-points, although vents and pipes were excluded as feedback (D6, D13). Synthetic
+    injection changes X but not the context, so feedback set-points still reflect the true climate (detection inflated); in a
+    real sensor fault the controller reads the faulty value and the set-points follow it (fault masked). `ReadMe.pdf` only
+    describes the `*_vip` as "realised set-points" — their inputs must be established from the data.
+    - a. **Classify each `*_vip`** as exogenous or feedback. Prior, written down before testing: feedback — `dx_vip`,
+      `t_ventlee_vip`, `t_ventwind_vip`, `window_pos_lee_vip`; likely feedback — `t_rail_min_vip`, `t_grow_min_vip`;
+      uncertain — `co2_vip` (often lowered when vents open); likely exogenous — `t_heat_vip`, `assim_vip`, `scr_enrg_vip`,
+      `scr_blck_vip`. Response test: regress vip_t on diurnal harmonics + regime + weather + own lag, then add X lags
+      t−1…t−6; incremental R² with block-bootstrap 95 % CI; cut-off declared before running (e.g. ΔR² > 0.01 and CI
+      excluding 0). Qualitative check on Reference real faults where the controller read the faulty sensor (2020-01-30 Tair
+      dropout, heating pipe reacted); `humdef_mismatch` events excluded (the controller saw other values than logged).
+    - b. **Ablation** of S and E-0.2 with all / exogenous-only / no set-points. Choosing context columns is a detector setting
+      (Rc already uses a subset) → no tag bump. Gap all − exogenous-only per anomaly category = upper bound on the leakage gain.
+      Decision rule (declared): switch the recommendation to the exogenous-only variant in any case; if it stays in the top
+      group, D23 stands with a note; if it drops clearly, revise the H1 evidence and D23.
+    - c. *Optional:* **closed-loop injection** — for I1/I3/I4 also perturb the feedback set-points with the response model
+      from 17a, mimicking what a real controller does; reported as a supplementary metric (like D22), not a protocol change.
+18. **Robustness runs promised in `METHODOLOGY.md` §2.2 (review issue 3)** — so far only `splits.chronological_split` exists, and
+    cross-compartment transfer was only studied in EDA 08. Add a `split=` parameter to `evaluate.load` (shared code; the runs are
+    already declared in §2.2 → no tag bump). Shortlist, one per family + baseline: G, M, Rc, S (exogenous-only, from 17),
+    V, E-0.2, AE-C.
+    - a. **Chronological split** (train on the past, test on the future): same injection taxonomy and seeds; σ and thresholds
+      from the chronological training rows. Expected: all detectors miscalibrated by drift (EDA 03: 2–27 % at 1 %).
+      H5 (declared): context-conditioned models degrade less than global ones, because set-points and weather absorb the
+      seasonal change. Output: weekly false-alarm rate over the test period per detector (drift curve) + detection excess.
+      *Optional:* weekly-refit variant, labelled as a method choice.
+    - b. **Cross-compartment transfer**: fit on A, evaluate on B, all 6 × 5 pairs, using B's own injected copies with the
+      protocol seeds (diagonal = main results). H6 (declared): context models transfer better than global ones — open, since
+      set-points encode each team's strategy. Output: 6 × 6 heatmaps (false-alarm rate, detection excess) per detector.
+    - Fallback if not run: move both to future work in `METHODOLOGY.md` §2.2 and `PROJECT.md` §11.4.
+19. **Recommendation selected on test data (review issue 2).** E (λ = 0.05) was the declared primary; E-0.2 was selected after
+    seeing test results among 15 candidates (validation unusable for thresholds because of the wind-down, D15).
+    - a. **State it explicitly** in D23, `PROJECT.md` §11.2 and `reports/final-comparison/RESULTS.md`.
+    - b. **Selection-stability bootstrap**: write the selection rule down (e.g. calibrated, ≥ 6/7 real faults, top group in the
+      most categories), re-apply it in each bootstrap replicate (compartment × week-block clusters and events), report how often
+      the recommended detector is selected.
+    - c. **Confirmatory test on unseen data**: before downloading, freeze detector, λ, α, context columns, fitting and cleaning
+      rules and the allowed adaptations (column mapping, time-zone handling) in tag `confirm-v1`, with written *relative*
+      predictions (calibration interval around 1 %, rankings such as E-0.2 > M on in-band I2 — not absolute recall); evaluate
+      once. Candidate: AGC 1st edition (2018, cucumber, same Bleiswijk facility, 6 compartments incl. a growers' Reference,
+      CC0, ≈ 9 MB; column names to verify). Alternatives: 4th edition (2024, dwarf tomato, six teams, 5-min climate; licence
+      not stated on the record), 3rd edition (2021–22, lettuce). A miss may reflect domain shift (crop, season), not overfitting.
 
 ## Decision log
 
@@ -88,6 +137,7 @@
 | D21 | 2026-10-25 | Add **no** season features to `features.context`; add one shared helper `features.diurnal(index)` (sin/cos of the UTC hour, harmonics 1–2) for branches 05/06. No protocol change | EXP-2026-10-25-011: day/season structure is carried by existing context — det ratio regime 0.175 → + diurnal 0.084 → + weather 0.044 → + set-points 0.008; daylight_24h / iglob_24h / tout_24h add 0.006 and ≤ 0.02 R²; after weather conditioning the MCD rejects day and night equally (7.5 / 7.7 %), with set-points spring and winter too (8.3 / 7.8 %). Diurnal harmonics are the one ingredient not yet shared (regime → + diurnal halves the det ratio) | Add nothing (each branch derives harmonics from the index — risks inconsistent definitions); add the three season features anyway (no measurable gain; more columns to keep causal) |
 | D22 | 2026-10-25 | Add a supplementary **interior check** to the evaluation harness: for events longer than 30 min, an alarm in [start + 15 min, end − 15 min] with its null on clean data (`metrics.interior_detection`, `evaluate` columns `interior_detected` / `interior_null`, summary `interior recall` / `interior null`). Not a detection rule; `protocol-v1` unchanged, methods 01–05 stand (chosen by the user: option a) | Method 06: one-step innovation detectors (VARX, Kalman) alarm at the spliced edges of I2/I5 (onset 70–83 %) and at the jump back after I3/I4, with interior excess ≈ 0, while static models detect the anomalous state (interior excess S +0.15 … +0.51). D19's injections therefore credit change detectors for event edges; the interior check makes this visible for branches 06–08 and the final comparison | (b) `protocol-v2` with blended injection edges or a revised detection rule (re-run of 01–06); (c) documented caveat only |
 | D23 | 2026-10-25 | Recommend **E-0.2** — MEWMA (λ = 0.2) on the static context residual S (regime, UTC-hour harmonics, weather, set-points; Σ_Z and threshold from the training rows) — as the single detector for these data; **K-SE** (S ⊕ E-0.2) as the alternative when isolated spikes matter more than stuck sensors and drifts | EXP-2026-10-25-016: E-0.2 is in the top group (overlapping 95 % intervals) for 5 of 6 categories — I2 0.41, in-band I2 0.34, I3 0.24, I4 0.64, I5 0.50 — and weak only on spikes (I1 0.42); calibrated 1.07 % (0.48–1.76); 7/7 real faults; 0.27 notifications/day; attribution 0.91. K-SE recovers spikes (0.83) but loses I3/I4 (0.16 / 0.45) at 0.72 notifications/day | S alone (best PR-AUC 0.57, top for I2/I5, but 1.34 notifications/day and weak on I3/I4); E (λ = 0.05: best I3/I4, but 4/7 real faults, I1 0.08); no single recommendation (trade-off table only) |
+| D24 | 2026-10-26 | Keep D16 (RH > 90 % ≥ 4 h) as the primary H4 risk window; add **VPD < 0.20 kPa sustained ≥ 4 h** as a secondary definition (`physics.RISK_VPD`, reported with H4); do **not** use 0.43 kPa. The 4-h duration stays a labelled proxy | EXP-2026-10-26-002: Prenger & Ling AEX-804-01 read first-hand — "disease infection is most damaging below 0.20 kPa", "fungal pathogens survive best below 0.43 kPa" (fact sheet, studies not named); VPD < 0.43 kPa holds on 54–64 % of clean rows (normal operation); VPD < 0.2 kPa ⊂ RH > 90 % (93–100 % of its rows), windows 2.3–18.9 % of time; H4 ratio with VPD windows ≤ 1.31, no interval above 1. Baptista duration classes not accessible | Leave D16 alone and close the TODO (VPD only noted); replace D16 by the VPD window (stricter, but its source is weaker than the RH one); use both VPD limits as graded risk levels (0.43 kPa covers most of the season) |
 
 ## Open questions (to be answered by EDA)
 
@@ -249,3 +299,14 @@
   supported; H2 mostly refuted, reframed; H3 split refuted / attribution supported; H4 not supported), methods table gains an
   outcome column, superseded facts updated (X and pipes, UTC, real faults, risk window, blocked split, interior check), new §11
   Outcome (hypotheses with evidence, recommended detector, lessons, limits).
+
+### 2026-10-26
+- **Project review** (portfolio preparation): fixes for set-point leakage, robustness runs and test-set selection added as
+  next actions 16–19.
+- **Data provenance corrected:** `data/raw/` comes from the Kaggle mirror (`piantic`), not from the 4TU `.7z`; the MD5 was
+  never verified (`METHODOLOGY.md` §5 said it was). `PROJECT.md` §4.1, `METHODOLOGY.md` §3/§5, `CLAUDE.md`, `DATA_DICTIONARY.md`
+  corrected; `py7zr` removed from the dev dependencies. Lab book: EXP-2026-10-26-001.
+- **Next action 15 (literature)**: Prenger & Ling read first-hand (OSU AEX-804-01, mirror copy): VPD < 0.20 kPa infection,
+  < 0.43 kPa fungal survival; Baptista et al. duration classes still paywalled. VPD < 0.2 kPa ≥ 4 h windows are a stricter subset
+  of D16 (Jaccard 0.26–0.81); H4 with them: no interval above 1. **D24 approved** — `physics.RISK_VPD`, `vpd_risk_windows` + test;
+  `METHODOLOGY.md` §3.1, `PROJECT.md` §5/§11.4 updated. Lab book: EXP-2026-10-26-002.

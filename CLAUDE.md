@@ -25,12 +25,12 @@ uv run jupyter lab                        # notebooks
 uv add <pkg>        /  uv add --dev <pkg> # runtime vs dev-group dependency (updates uv.lock — commit it)
 ```
 
-Runtime deps are in `[project.dependencies]`; notebook/plotting/test tooling and `py7zr` are in the `dev` group.
+Runtime deps are in `[project.dependencies]`; notebook/plotting/test tooling is in the `dev` group.
 No linter or formatter is configured.
 
 ## Data
 
-- `data/raw/` holds the extracted archive (one folder per compartment + `Weather/`), git-ignored and **read-only** —
+- `data/raw/` holds the raw dataset — Kaggle mirror of the WUR 4TU record, see `PROJECT.md` §4.1 (one folder per compartment + `Weather/`), git-ignored and **read-only** —
   never modify it. `data/interim/` and `data/processed/` are regenerated outputs (parquet). Everything under `data/`
   is ignored except `.gitkeep` files and `DATA_DICTIONARY.md`.
 - `greenhouse_ad.io` reads raw files (Excel serial dates rounded to the 5-min grid; **naive local labels**).

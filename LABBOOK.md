@@ -33,6 +33,8 @@
 | [EXP-2026-10-25-014](#exp-2026-10-25-014) | 2026-10-25 | Method 07 — multivariate control charts (MEWMA, MCUSUM) | completed | MEWMA on S: best I3/I4 so far (interior +0.09 / +0.32 vs S), ≈ 1 notification/week; misses spikes and short faults; E-0.2 best compromise; MCUSUM on S never resets |
 | [EXP-2026-10-25-015](#exp-2026-10-25-015) | 2026-10-25 | Method 08 — black-box benchmarks (Isolation Forest, LOF, autoencoder) | completed | White-box better: IF-C 0/7 real faults, PR-AUC 0.20; best benchmark AE-C wins only I4 vs S (+0.08), below E-0.2 there |
 | [EXP-2026-10-25-016](#exp-2026-10-25-016) | 2026-10-25 | Final comparison of all methods; hypotheses H1–H4 | completed | E-0.2 top group in 5/6 categories, calibrated, 7/7, 0.27 notif./day; combinations do not dominate; H1 supported, H2 mostly refuted, H3 split refuted / attribution supported, H4 not supported; D23: E-0.2 recommended |
+| [EXP-2026-10-26-001](#exp-2026-10-26-001) | 2026-10-26 | Data provenance correction — Kaggle mirror, not the 4TU archive | completed | Copy used = Kaggle mirror; MD5 check not applicable; docs corrected; `py7zr` removed |
+| [EXP-2026-10-26-002](#exp-2026-10-26-002) | 2026-10-26 | Literature TODO — Baptista duration classes, Prenger & Ling VPD limits | completed | VPD limits read first-hand (AEX-804-01: < 0.43 / < 0.20 kPa); Baptista full text still inaccessible; VPD < 0.2 kPa windows ⊂ RH > 90 %; H4 unchanged; D24 proposed |
 
 ---
 
@@ -2273,3 +2275,128 @@ a 3-detector / 2-compartment copy before the full run; results cached in `data/p
 
 - `reports/final-comparison/RESULTS.md`, `notebooks/09_final-comparison/01_comparison.ipynb`, `src/greenhouse_ad/detectors/combined.py`
 - Related: EXP-2026-10-25-006 … -015 (methods 01–08), EXP-2026-10-25-003 (EDA 07, D16).
+
+
+<a id="exp-2026-10-26-001"></a>
+## EXP-2026-10-26-001 — Data provenance correction: Kaggle mirror, not the 4TU archive
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-001
+status: completed
+tags: [data-provenance, documentation, reproducibility]
+related: [EXP-2026-10-24-002]
+```
+
+### Objective
+
+Correct the documented source of `data/raw/`. EXP-2026-10-24-002 assumed a manual download of the 4TU archive
+(`AutonomousGreenhouseChallenge_edition2.7z`) and left the MD5 check open (its Next Step 5). Hypothesis: the copy in `data/raw/`
+did not come from that archive, so the MD5 check cannot apply.
+
+### Operations
+
+- Source confirmed by the project owner (2026-10-26): Kaggle dataset [`piantic/autonomous-greenhouse-challengeagc-2nd-2019`](https://www.kaggle.com/datasets/piantic/autonomous-greenhouse-challengeagc-2nd-2019).
+- Kaggle page read (2026-10-26): no licence and no provenance (no 4TU record or DOI) stated.
+- Searched the repository for `.7z` / MD5 / `py7zr` references (`git grep`); `py7zr` is imported nowhere.
+
+### Results
+
+- **Hypothesis confirmed:** the files come from the Kaggle mirror; there is no `.7z` to check, and integrity against the 4TU
+  archive is not verified. The file structure matches the 4TU description (6 compartment folders × 7 CSV, `Weather/`,
+  `ReadMe.pdf`, `Economics.pdf`), which is consistent with a mirror but is not a byte-level check.
+- `METHODOLOGY.md` §5 stated "Archive verified by MD5" — wrong; corrected.
+- Corrected: `PROJECT.md` §4.1 (new "Copy used" row; licence and DOI kept from the original 4TU record), `METHODOLOGY.md` §3 step 1
+  and §5, `CLAUDE.md`, `data/DATA_DICTIONARY.md` header; `PROGRESS.md` next action "keep the `.7z`" removed;
+  `py7zr` removed from the `dev` dependency group (`uv remove --dev py7zr`, `uv.lock` updated).
+- No result changes: every analysis reads the extracted CSV files, which are unchanged.
+
+### Status & Summary
+
+- **Completed.** EXP-2026-10-24-002 Next Step 5 is closed as not applicable. Citation stays the 4TU record
+  (DOI 10.4121/uuid:88d22c60-21b3-4ea8-90db-20249a5be2a7, CC0); the Kaggle copy is named as the copy used.
+- Optional later check: download the 4TU archive by hand and compare file hashes with `data/raw/`.
+
+
+<a id="exp-2026-10-26-002"></a>
+## EXP-2026-10-26-002 — Literature TODO: Baptista duration classes and Prenger & Ling VPD limits
+
+```yaml
+date: 2026-10-26
+experiment_id: EXP-2026-10-26-002
+status: completed
+tags: [literature, H4, risk-window, D16]
+related: [EXP-2026-10-25-003, EXP-2026-10-25-016]
+```
+
+### Objective
+
+Close `PROGRESS.md` next action 15 (EXP-2026-10-25-003 Next Step 2): obtain (a) the RH > 90 % duration classes of Baptista
+et al. 2012 and (b) the Prenger & Ling VPD limits first-hand, and check whether either changes the H4 risk window (D16).
+Hypotheses, declared before reading: (a) the duration classes cannot be read from open sources; (b) if the VPD limits are
+confirmed, a VPD < 0.2 kPa window is close to the D16 window (RH > 90 % at 18–22 °C ⇔ VPD < 0.21–0.26 kPa) and does not
+change the H4 verdict.
+
+### Operations
+
+1. Baptista et al. 2011 (*Acta Hort.* 893) and 2012 (*Crop Prot.* 32): downloaded the open PDFs from the Évora repository
+   (`rdpc.uevora.pt`, `dspace.uevora.pt`); web search for the risk-level table.
+2. Prenger & Ling: the Ohioline URL for AEX-800 returns 404; web search found the HTML fact sheet **AEX-804-01** ("Greenhouse
+   Condensation Control: Understanding and Using Vapor Pressure Deficit (VPD)", OSU Extension header) mirrored on a course page
+   of National Taiwan University (`ecaaser5.ecaa.ntu.edu.tw/class-cea/…`); read in full.
+3. On unflagged (Tair, RH) rows of every compartment: share of rows with RH > 90 %, VPD < 0.2 kPa, VPD < 0.43 kPa
+   (`physics.vapour_pressure_deficit`); overlap; 4-h windows of each condition (`physics.humid_runs`) and their Jaccard overlap.
+4. H4 rate ratio (method of the final comparison, EXP-2026-10-25-016 §5, cluster bootstrap, seed 0) with VPD < 0.2 kPa ≥ 4 h
+   windows, from the cached clean-data alarms (`data/processed/final_comparison.pkl`); the RH ratios were recomputed alongside
+   as a reproduction check.
+
+### Results
+
+**(a) Baptista et al. — still not accessible.** Both repository PDFs contain only the first page (2011: title, abstract,
+start of the introduction; 2012: author version of the abstract). Both abstracts confirm that "disease risk levels were
+defined as a function of the duration of periods with RH > 90 %", but the classes themselves are in the paywalled full text
+(DOI 10.1016/j.cropro.2011.11.005). Hypothesis (a) confirmed.
+
+**(b) Prenger & Ling — confirmed first-hand (secondary in nature).** AEX-804-01 (authors J.J. Prenger, P.P. Ling; year not
+printed — the `-01` suffix and its reference to the AEX-800 series of 2000 indicate ≈ 2001): "fungal pathogens survive best
+below 0.062 psi VPD (< 0.43 kPa). Furthermore, disease infection is most damaging below 0.030 psi (0.20 kPa). Thus, the
+greenhouse climate should be kept above 0.030 psi (0.20 kPa)". Table 1 maps 0.20 kPa to RH 83.0 / 89.0 / 91.5 / 95.5 % at
+10 / 16 / 20 / 30 °C. The fact sheet attributes the two values to "several studies" without naming them (its reference list is
+general: Elad et al. 1996, Grange & Hand 1987, …) — an extension source, not a primary study.
+
+**Data check (unflagged rows).**
+
+| Compartment | RH > 90 % | VPD < 0.2 | VPD < 0.43 | P(VPD < 0.2 \| RH > 90) | P(RH > 90 \| VPD < 0.2) | 4-h windows RH / VPD (% of time) | Jaccard | median Tair when RH > 90 |
+|---|---|---|---|---|---|---|---|---|
+| Reference | 20.4 % | 12.5 % | 54.2 % | 0.57 | 0.93 | 13.1 / 5.7 | 0.44 | 22.7 °C |
+| AICU | 26.7 | 16.5 | 64.2 | 0.62 | 1.00 | 20.1 / 13.5 | 0.66 | 19.6 |
+| Automatoes | 26.8 | 13.6 | 61.5 | 0.48 | 0.94 | 12.5 / 4.7 | 0.26 | 21.3 |
+| Digilog | 12.1 | 5.7 | 54.7 | 0.45 | 0.96 | 5.5 / 2.3 | 0.38 | 20.5 |
+| IUACAAS | 29.9 | 25.4 | 61.4 | 0.81 | 0.95 | 21.8 / 18.9 | 0.81 | 17.9 |
+| TheAutomators | 23.5 | 14.1 | 54.5 | 0.59 | 0.98 | 14.3 / 8.3 | 0.57 | 19.8 |
+
+- VPD < 0.2 kPa is almost a **subset** of RH > 90 % (93–100 % of its rows), and stricter: humid nights here are warm (median
+  18–23 °C), where 0.2 kPa means RH ≳ 91–93 %. 4-h VPD windows cover 2.3–18.9 % of time (RH: 5.5–21.8 %).
+- **VPD < 0.43 kPa holds on 54–64 % of all rows** — normal operation, unusable as a risk window.
+
+**H4 with VPD < 0.2 kPa ≥ 4 h windows** (clean val + test, 8.9 % of rows in windows): rate ratio inside / outside, e.g. M 0.87
+(0.12–2.69), Rc 1.11 (0.14–3.14), S 0.87 (0.19–2.11), V 1.18 (0.16–2.64), E-0.2 0.74 (0.06–2.03), Ra 1.31 (0.45–2.59), R75 0.37
+(0.08–0.97), IF-C 0.01 (0.00–0.04); **no interval above 1**. The recomputed RH ratios reproduce EXP-2026-10-25-016 (e.g. V
+1.30, R75 0.34, IF-C 0.06).
+
+### Status & Summary
+
+- **Completed.** (a) negative: the Baptista duration classes remain unread — the 4 h of D16 stays a labelled proxy;
+  closing the TODO needs the publisher full text (library access), not more searching. (b) the VPD limits are now verified
+  first-hand, but in an extension fact sheet that does not name its studies.
+- Hypothesis (b) partly refuted: VPD < 0.2 kPa windows are not "close" to D16 windows — they are a stricter subset (Jaccard
+  0.26–0.81) — but the H4 verdict (not supported) is unchanged.
+- **D24** (approved 2026-10-26): keep D16 as the primary risk window; add VPD < 0.20 kPa sustained ≥ 4 h (Prenger & Ling AEX-804-01) as a
+  secondary definition reported with H4; do not use 0.43 kPa.
+
+### References
+
+- Prenger J.J., Ling P.P. (≈ 2001). Greenhouse Condensation Control: Understanding and Using Vapor Pressure Deficit (VPD).
+  Fact Sheet AEX-804-01, Ohio State University Extension. Mirror read: http://ecaaser5.ecaa.ntu.edu.tw/class-cea/Greenhouse%20Condensation%20Control%20VPD,%20AEX-804-01.htm
+- Baptista F.J., Bailey B.J., Meneses J.F. (2011, 2012) — see EXP-2026-10-25-003; full text: https://doi.org/10.1016/j.cropro.2011.11.005 (paywalled).
+- Related: EXP-2026-10-25-003 (EDA 07, D16), EXP-2026-10-25-016 (H4).

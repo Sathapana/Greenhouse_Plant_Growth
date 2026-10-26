@@ -1,9 +1,9 @@
 import numpy as np
 import pandas as pd
 
-from greenhouse_ad.physics import (RISK_MIN_DURATION, RISK_RH, absolute_humidity, dew_point, humid_runs,
+from greenhouse_ad.physics import (RISK_MIN_DURATION, RISK_RH, RISK_VPD, absolute_humidity, dew_point, humid_runs,
                                    humidity_deficit, risk_windows,
-                                   saturation_vapour_pressure, vapour_pressure_deficit)
+                                   saturation_vapour_pressure, vapour_pressure_deficit, vpd_risk_windows)
 
 
 def test_reference_values():
@@ -43,3 +43,18 @@ def test_risk_windows_d16():
     mask, runs = risk_windows(rh)
     assert len(runs) == 1 and mask.sum() == 48
     assert RISK_RH == 90.0 and RISK_MIN_DURATION == pd.Timedelta(hours=4)
+
+
+def test_vpd_risk_windows_d24():
+    idx = pd.date_range("2020-01-01", periods=12 * 10, freq="5min", tz="UTC")
+    t = pd.Series(20.0, index=idx)
+    rh = pd.Series(80.0, index=idx)
+    rh.iloc[0:48] = 95.0                   # VPD = 0.12 kPa at 20 °C, exactly 4 h
+    rh.iloc[60:110] = 91.0                 # RH > 90 % but VPD = 0.21 kPa ≥ 0.20: not a VPD window
+    t.iloc[10] = np.nan                    # flagged Tair → breaks the first run
+    mask, runs = vpd_risk_windows(t, rh)
+    assert runs.empty and not mask.any()
+    t.iloc[10] = 20.0
+    mask, runs = vpd_risk_windows(t, rh)
+    assert len(runs) == 1 and mask.sum() == 48
+    assert RISK_VPD == 0.20

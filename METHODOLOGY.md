@@ -149,7 +149,7 @@ Notebooks in `notebooks/00_eda/`. Each step ends with a short written conclusion
 
 | Step | Notebook | Content | Output / decision |
 |------|----------|---------|-------------------|
-| 1 | `01_data_inventory` | Extract archive; list files, variables, units, resolution, time span per compartment | `data/DATA_DICTIONARY.md`; **gate:** revise `PROJECT.md` §4 |
+| 1 | `01_data_inventory` | List files, variables, units, resolution, time span per compartment | `data/DATA_DICTIONARY.md`; **gate:** revise `PROJECT.md` §4 |
 | 2 | `02_data_quality` | Daylight-saving correction (locate the 29→30 March 2020 shift); the 71-row logging outage; flat-lines; physically impossible values; `AssimLight` vs `Tot_PAR_Lamps` inconsistency; AICU CO₂ ≥ 2000 ppm; Tair > 35 °C episodes | cleaning rules → `src/greenhouse_ad/clean.py` |
 | 3 | `03_univariate` | Distributions per variable, per compartment, per regime | candidate univariate bands (baseline) |
 | 4 | `04_temporal` | Daily cycles, trends, autocorrelation (ACF), stationarity | gap-buffer length; resampling step |
@@ -173,7 +173,11 @@ $$e_s(T) = 0.6108 \exp\!\left(\frac{17.27\,T}{T + 237.3}\right), \qquad \mathrm{
 Dew point via the Magnus formula; dew-point margin = T_air − T_dew. Implemented in `greenhouse_ad.physics` (EDA step 7);
 these features are deterministic in (Tair, Rhair) and are **not** added to X — they serve interpretation and H4.
 Disease-risk thresholds (EDA step 7, checked first-hand 2026-10-25): **RH > 90 %** is sourced (Baptista et al. 2011, 2012;
-NC State Extension); a sourced duration and any VPD limit are **not yet verified** (TODO).
+NC State Extension); a sourced duration is **not available** (Baptista et al.'s duration classes are in the paywalled full
+text, EXP-2026-10-26-002). VPD limits (Prenger & Ling, OSU Extension AEX-804-01, read 2026-10-26): infection most damaging
+below 0.20 kPa, fungal survival best below 0.43 kPa — an extension fact sheet that names no studies.
+**Secondary risk window (D24):** VPD < 0.20 kPa sustained ≥ 4 h (`physics.vpd_risk_windows`), reported with H4; 0.43 kPa is
+not used (it holds on 54–64 % of all rows).
 **Risk window (D16):** RH > 90 % sustained ≥ 4 h on unflagged rows (`physics.risk_windows`) — the 4 h is a labelled proxy
 (lower bound of the 4–6 h free-water infection period); results are always also reported for 1, 2 and 6 h.
 
@@ -234,8 +238,9 @@ Thresholds set empirically on validation data. Explanation via the same contribu
 
 ## 5. Reproducibility
 
-- Raw data are never modified; `data/raw/` is read-only and git-ignored. Archive verified by MD5
-  (`2a0c7f3332881caef54ca8f4dc60c9a3`).
+- Raw data are never modified; `data/raw/` is read-only and git-ignored. Copy used: the Kaggle mirror of the 4TU record
+  (`PROJECT.md` §4.1). Integrity against the published 4TU archive (MD5 `2a0c7f3332881caef54ca8f4dc60c9a3`) is **not
+  verified** (EXP-2026-10-24-002, EXP-2026-10-26-001).
 - All randomness (injection, splits, models) seeded; seeds recorded in each `RESULTS.md`.
 - Environment: managed with `uv`; dependencies in `pyproject.toml`, exact versions pinned in `uv.lock` (committed), Python pinned in `.python-version`.
 - Each result is tagged with the protocol version it was produced under.

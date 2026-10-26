@@ -1,6 +1,6 @@
 # Data dictionary — Autonomous Greenhouse Challenge, 2nd edition (WUR, 2019)
 
-> Source of definitions and units: `data/raw/ReadMe.pdf` (shipped with the archive).
+> Source of definitions and units: `data/raw/ReadMe.pdf` (shipped with the dataset; copy used: Kaggle mirror, `PROJECT.md` §4.1).
 > Facts about coverage and quality: `notebooks/00_eda/01_data_inventory.ipynb` (2026-10-24).
 > **Role** column = proposal for this project (`X` monitored · `C` context · `chk` cross-check only · `—` not used). Final roles are decided after EDA steps 5–6.
 

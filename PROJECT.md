@@ -1,6 +1,6 @@
 # Multivariate Anomaly Detection for Greenhouse Micro-Climates
 
-> **Status:** v0.3 (2026-10-25, after the final comparison — hypotheses answered, §11) · v0.2 2026-10-24 (revised after EDA step 1)
+> **Status:** v0.3 (2026-10-25, after the final comparison — hypotheses answered, §11; data provenance corrected 2026-10-26, §4.1) · v0.2 2026-10-24 (revised after EDA step 1)
 > Companion documents: [`METHODOLOGY.md`](METHODOLOGY.md) (how) · [`PROGRESS.md`](PROGRESS.md) (where we are)
 
 ---
@@ -55,8 +55,9 @@ Stated in v0.1/v0.2 and kept unchanged; verdicts added in v0.3 — evidence in �
 | Period | 2019-12-16 00:00 → 2020-05-30 00:00 (166 days), local time | EDA 01 |
 | Resolution | 5 min, regular grid, 47,809 time steps per compartment, no duplicates | EDA 01 |
 | Content | Outdoor and indoor climate, irrigation, actuator status, requested and realised set-points, resource consumption, harvest, crop parameters | dataset record |
-| Format | archive `AutonomousGreenhouseChallenge_edition2.7z` (8,418,715 bytes, MD5 `2a0c7f3332881caef54ca8f4dc60c9a3`) → one folder per compartment (7 CSV each) + `Weather/Weather.csv` + `ReadMe.pdf`, `Economics.pdf` — 46 files, 99 MB | dataset record + EDA 01 |
-| Licence | CC0 | dataset record |
+| Format | one folder per compartment (7 CSV each) + `Weather/Weather.csv` + `ReadMe.pdf`, `Economics.pdf` — 46 files, 99 MB extracted | EDA 01 |
+| Copy used | Kaggle mirror [`piantic/autonomous-greenhouse-challengeagc-2nd-2019`](https://www.kaggle.com/datasets/piantic/autonomous-greenhouse-challengeagc-2nd-2019), extracted files. **Not verified** against the original 4TU archive (`AutonomousGreenhouseChallenge_edition2.7z`, 8,418,715 bytes, MD5 `2a0c7f3332881caef54ca8f4dc60c9a3`); the Kaggle page states no licence and no provenance, so the 4TU record below is the citation | Kaggle page · EXP-2026-10-26-001 |
+| Licence | CC0 (original 4TU record) | dataset record |
 | DOI | [10.4121/uuid:88d22c60-21b3-4ea8-90db-20249a5be2a7](https://doi.org/10.4121/uuid:88d22c60-21b3-4ea8-90db-20249a5be2a7) | — |
 | Record | <https://data.4tu.nl/articles/_/12764777/2> | — |
 
@@ -69,7 +70,7 @@ Full variable list, units and roles: [`data/DATA_DICTIONARY.md`](data/DATA_DICTI
 - **Outdoor weather:** temperature, humidity, solar radiation, PAR, wind, rain (5 min).
 - **There is no indoor light sensor and no airflow sensor.**
 
-**Why this edition:** small (8 MB), CC0, six compartments that act as a natural "fleet"
+**Why this edition:** small (99 MB extracted), CC0, six compartments that act as a natural "fleet"
 (train on one, test on others), rich actuator context for regime conditioning.
 Alternative if needed: 3rd edition (2022, lettuce, CC BY 4.0, with images).
 
@@ -106,7 +107,7 @@ Because there are no labels, evaluation rests on four pillars (details in `METHO
 1. **Calibration under the null** — on clean held-out data, does the alarm rate match the nominal rate?
 2. **Synthetic anomaly injection** into held-out data, with a fixed taxonomy (spike, correlation break,
    stuck sensor, drift, context mismatch) and fixed random seeds, so every method faces the same test.
-3. **Physics-based risk windows** as weak, exploratory labels (H4): RH > 90 % sustained ≥ 4 h (D16; VPD limits not yet sourced).
+3. **Physics-based risk windows** as weak, exploratory labels (H4): RH > 90 % sustained ≥ 4 h (D16); secondary VPD < 0.20 kPa ≥ 4 h (D24).
 4. **Real sensor faults** — 7 hard-fault events in the Reference compartment (out-of-range values, glitches, HumDef mismatches;
    D9, D14): few, but genuine; kept (flagged, not deleted) as a small real test set. Sub-ambient CO₂ from step 1 turned out to be
    crop uptake, not a fault (EDA step 2).
@@ -207,4 +208,4 @@ than stuck sensors and drifts: its Bonferroni combination with the static residu
 
 - One season, one crop, six compartments; anomalies mostly synthetic (D19); 7 real faults, all in one compartment.
 - H4 rests on a proxy duration (D16) and has no disease labels.
-- Open: literature for VPD limits and RH-duration classes (Baptista et al. 2012; Prenger & Ling) — see `PROGRESS.md`.
+- Open: Baptista et al. RH-duration classes (paywalled full text) — the 4 h of D16 stays a proxy; VPD limits read in an extension fact sheet only (D24, EXP-2026-10-26-002).
