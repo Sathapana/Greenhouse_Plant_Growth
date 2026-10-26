@@ -74,5 +74,8 @@ No linter or formatter is configured.
   Operations (code actually run), Results, Status & Summary. Negative results are findings.
 - Record decisions in the `PROGRESS.md` decision log with rationale and alternatives; strike through answered
   open questions with a pointer to where they were answered.
+- Reports: edit `FULL_REPORT.md` only — full-only text between `<!-- full:start -->` / `<!-- full:end -->`, short-report-only text
+  as `<!-- report: … -->`; then run `python scripts/build_report.py` (never edit `REPORT.md`; `--check` fails if it is stale).
+  Figures come from `notebooks/11_report-figures/01_figures.ipynb` into `reports/figures/`.
 - Do not invent domain thresholds (e.g. disease-risk VPD limits) — they must be sourced from literature and are
   marked TODO until then.
